@@ -111,6 +111,9 @@ button.primary {
 button.ready-btn { width: 100%; min-height: 48px; font-size: 16px; }
 .grid-2 button { width: 100%; }
 
+.advanced { margin-top: 8px; }
+.advanced summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.advanced .field { margin-top: 8px; }
 .ready-list { list-style: none; margin: 12px 0 0; padding: 0; }
 .ready-list li {
   display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline;

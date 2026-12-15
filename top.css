@@ -1,0 +1,108 @@
+/* KIPZONE — Top rotativ (clonă în stil KipZone a widgetului TikStage „Rotating Top”, design „tab”).
+   Aceleași dimensiuni ca TikStage: padding sus 40 (loc pentru coroană), titlu 18px + 8px,
+   5 rânduri de 44px cu 6px între ele => 320 × 314 px la scara 1. Fundal transparent. */
+@font-face { font-family: 'Barlow'; font-weight: 600; font-display: block; src: url('assets/font-2.ttf') format('truetype'); }
+@font-face { font-family: 'Barlow'; font-weight: 700; font-display: block; src: url('assets/font-3.ttf') format('truetype'); }
+@font-face { font-family: 'Barlow'; font-weight: 800; font-display: block; src: url('assets/font-4.ttf') format('truetype'); }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 800; font-display: block; src: url('assets/font-8.ttf') format('truetype'); }
+
+:root {
+  --bg: #080a0b;
+  --gold: #ffd34f;
+  --text: #f6f3e9;
+  --cyan: #00d9f5;
+  --muted: #a6a8a6;
+  --silver: #c9c9d4;
+  --bronze: #cd7f32;
+  --line: #ffd34f40;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+body.kz-bg { background: #1e1e1e; } /* doar pentru previzualizare cu ?bg=1 */
+
+/* Umple sursa; scena se scalează din colțul stânga-sus, fără margini fixe. */
+.kz-fit { position: absolute; inset: 0; overflow: hidden; }
+.kz-stage {
+  position: absolute; left: 0; top: 0;
+  width: 320px; height: 314px;
+  transform-origin: 0 0;
+  font-family: 'Barlow', 'Segoe UI', Arial, sans-serif;
+  color: var(--text);
+}
+
+.kz-panel { position: absolute; left: 0; top: 40px; width: 100%; transition: opacity .26s ease, transform .26s ease; transform-origin: center; }
+.kz-panel.fade { opacity: 0; transform: perspective(620px) rotateX(90deg); }
+
+.kz-title {
+  font: 800 22px/22px 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  letter-spacing: 1.2px; text-transform: uppercase;
+  color: var(--gold);
+  margin: 0 0 8px; height: 22px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-shadow: 0 1px 2px #000000e6, 0 0 6px #000000b3;
+}
+.kz-title::before { content: ''; display: inline-block; width: 4px; height: 16px; margin: 0 7px 0 1px; vertical-align: -2px; background: var(--gold); border-radius: 2px; }
+.kz-title.likers { color: var(--cyan); }
+.kz-title.likers::before { background: var(--cyan); }
+.kz-title:empty::before { display: none; }
+
+.kz-list { display: grid; grid-template-columns: minmax(0, max-content); gap: 6px; justify-content: start; max-width: 100%; }
+
+.kz-row {
+  position: relative; display: flex; align-items: center; gap: 8px;
+  height: 44px; max-width: 320px; padding: 0 10px 0 0;
+  border-radius: 10px; border: 1px solid var(--line);
+  background: linear-gradient(180deg, #ffffff0d, #ffffff00 55%), #080a0bf0;
+  box-shadow: inset 0 1px 0 #ffffff0f, 0 1px 2px #00000059;
+}
+.kz-rank {
+  position: relative; overflow: hidden; flex-shrink: 0;
+  width: 30px; height: 44px; margin: -1px 0 -1px -1px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 10px 0 0 10px;
+  font: 800 16px/1 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  color: var(--text); background: #ffd34f1f;
+  box-shadow: inset -1px 0 0 var(--line);
+}
+.kz-row[data-rank="1"] .kz-rank { background: linear-gradient(168deg, #ffe89a, var(--gold) 40%, #c99a1e); color: #14110a; }
+.kz-row[data-rank="2"] .kz-rank { background: linear-gradient(168deg, #f1f1f6, var(--silver) 40%, #8f8f9c); color: #14110a; }
+.kz-row[data-rank="3"] .kz-rank { background: linear-gradient(168deg, #eab27a, var(--bronze) 40%, #8a521c); color: #14110a; }
+.kz-row[data-rank="1"] .kz-rank::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(100deg, #ffffff00 30%, #ffffff80 50%, #ffffff00 70%);
+  transform: translateX(-140%); animation: kz-sheen 4.8s linear infinite;
+}
+@keyframes kz-sheen { 0% { transform: translateX(-140%); } 100% { transform: translateX(140%); } }
+
+.kz-avatar { position: relative; width: 36px; height: 36px; flex-shrink: 0; }
+.kz-avatar img.pic { position: absolute; inset: 0; z-index: 1; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; display: block; background: #1a1d1f; box-shadow: 0 0 0 1px #ffffff2e; }
+.kz-row[data-rank="1"] .kz-avatar img.pic { box-shadow: 0 0 0 2px var(--gold); }
+.kz-row[data-rank="2"] .kz-avatar img.pic { box-shadow: 0 0 0 2px var(--silver); }
+.kz-row[data-rank="3"] .kz-avatar img.pic { box-shadow: 0 0 0 2px var(--bronze); }
+.kz-avatar .ph { position: absolute; inset: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #1a1d1f; color: var(--muted); font-weight: 700; font-size: 15px; }
+.kz-crown { position: absolute; z-index: 2; top: -17px; left: 50%; transform: translateX(-50%); width: 24px; height: 20px; display: none; filter: drop-shadow(0 1px 1px #0000008c); }
+.kz-row[data-rank="1"] .kz-crown { display: block; }
+
+.kz-text { display: flex; flex-direction: column; justify-content: center; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.kz-name {
+  font-weight: 700; font-size: 14px; line-height: 17px; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  padding: 4px 0; margin: -4px 0;
+  text-shadow: 0 1px 2px #000000e6, 0 0 6px #000000b3;
+}
+.kz-points { display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 13px; line-height: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.kz-points svg { display: block; width: 12px; height: 12px; }
+.kz-points .ico { display: inline-flex; }
+.kz-points .ico.pulse { animation: kz-pulse 1s 10; }
+@keyframes kz-pulse { 0% { transform: scale(1); } 30% { transform: scale(1.5); } 100% { transform: scale(1); } }
+.kz-points .cnt.bumped { animation: kz-bump .5s; display: inline-block; }
+@keyframes kz-bump { 0% { transform: scale(1); } 20% { transform: scale(1.4); } 100% { transform: scale(1); } }
+
+.kz-row.slide-in { animation: kz-slidein .5s ease-out; }
+@keyframes kz-slidein { 0% { transform: translateX(-100%); opacity: 0; } 100% { transform: translateX(0); opacity: 1; } }
+
+.kz-empty { font-weight: 600; font-size: 14px; color: var(--text); opacity: .8; padding: 2px 0; text-shadow: 0 1px 2px #000000e6; white-space: nowrap; }
+
+.kz-demo-tag { position: absolute; right: 4px; bottom: 4px; font: 700 10px/1 'Barlow', sans-serif; letter-spacing: 1px; color: #000; background: var(--gold); padding: 3px 5px; border-radius: 4px; opacity: .85; }
+

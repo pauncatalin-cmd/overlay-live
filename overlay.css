@@ -124,3 +124,41 @@
 @keyframes cyanSweep{0%,100%{opacity:.15;transform:translate3d(-20px,90px,0) rotate(-45deg)}50%{opacity:.8;transform:translate3d(28px,-70px,0) rotate(-45deg)}}
 @keyframes orangeSweep{0%,100%{opacity:.15;transform:translate3d(20px,-90px,0) rotate(45deg)}50%{opacity:.8;transform:translate3d(-28px,70px,0) rotate(45deg)}}
 @media(prefers-reduced-motion:reduce){.glint.cyan,.glint.orange{animation:none;opacity:.55}}
+
+/* TikStage stats in the live band (only while live or with ?tsdemo=1). */
+.promo.is-ts>img,.promo.is-ts>div:not(.ts-slide){display:none}
+.ts-slide{display:none}
+.promo.is-ts .ts-slide{display:flex;align-items:center;flex:1 1 auto;min-width:0;width:100%;height:64px;overflow:hidden}
+.promo.is-ts.entering .ts-slide{animation:promoIn .50s cubic-bezier(.2,.8,.2,1) both}
+.ts-k{display:block;font:700 11px/1 Barlow,Arial,sans-serif;letter-spacing:2px;color:#a6a8a6;margin:0 0 6px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ts-v{display:block;font:800 32px/1 'Barlow Condensed',Impact,sans-serif;color:#f6f3e9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ts-row{display:flex;align-items:center;gap:0;width:100%;min-width:0}
+.ts-cell{flex:1 1 0;min-width:0;padding:0 18px;border-left:1px solid #ffd34f4d}
+.ts-cell:first-child{padding-left:0;border-left:0}
+.ts-cell .ts-v{color:#ffd34f;font-size:34px}
+.ts-line{display:flex;flex-direction:column;justify-content:center;min-width:0;width:100%}
+.ts-time{color:#ffd34f;font-variant-numeric:tabular-nums;letter-spacing:1px}
+.ts-person{display:flex;align-items:center;gap:16px;min-width:0;width:100%}
+.ts-av{flex:0 0 44px;width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid #ffd34f}
+.ts-txt{min-width:0;flex:1 1 auto}
+.ts-name{display:flex;align-items:baseline;gap:14px;min-width:0}
+.ts-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ts-n{flex:0 0 auto;color:#ffd34f;font-size:26px}
+.ts-top3{display:flex;align-items:baseline;gap:0;min-width:0;font-size:29px}
+.ts-p{display:flex;align-items:baseline;gap:6px;min-width:0;flex:0 1 auto;max-width:40%}
+.ts-p+.ts-p{margin-left:12px;padding-left:12px;border-left:1px solid #ffd34f4d}
+.ts-rk{font-style:normal;color:#ffd34f;flex:0 0 auto}
+.ts-sentence{display:flex;align-items:baseline;min-width:0;max-width:100%;gap:0}
+.ts-sentence .ts-nm{flex:0 1 auto}
+.ts-gold{color:#ffd34f;white-space:nowrap;flex:0 0 auto}
+.ts-sentence{white-space:pre}
+.ts-goal{display:flex;flex-direction:column;justify-content:center;width:100%;min-width:0}
+.ts-goal-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;min-width:0}
+.ts-goal-head .ts-k{margin:0}
+.ts-goal-n{font:800 26px/1 'Barlow Condensed',Impact,sans-serif;white-space:nowrap;color:#f6f3e9}
+.ts-goal-n .ts-gold{color:#ffd34f}
+.ts-sep{color:#a6a8a6}
+.ts-bar{margin-top:9px;height:7px;width:100%;border-radius:4px;background:#ffffff1a;overflow:hidden;border:1px solid #ffd34f33}
+.ts-fill{height:100%;background:linear-gradient(90deg,#ffd34f,#ffe79a);border-radius:4px;box-shadow:0 0 8px #ffd34f88;transition:width .6s ease}
+.ts-demo-tag{position:absolute;top:calc(var(--band-top) - 24px);right:28px;font:700 11px/1 Barlow,Arial,sans-serif;letter-spacing:2px;color:#080a0b;background:#ffd34f;padding:4px 8px;border-radius:3px;z-index:5}
+@media(prefers-reduced-motion:reduce){.promo.is-ts.entering .ts-slide{animation:none}}

@@ -1,0 +1,395 @@
+/* KipZone live bar – statistici TikStage (live-banner) integrate în zona .promo.
+   Activ doar când live-ul e pornit (liveSec != null) sau cu ?tsdemo=1. Altfel bara rămâne exact ca înainte. */
+(function () {
+  'use strict';
+  var WS_URL = 'wss://www.tikstage.com/ws/widget?cid=146403&widget=live-banner';
+  var TRANS_MS = 300, STAT_EVERY = 2; // un slide de statistici la fiecare 2 schimbări
+  var DEFAULT_LIKE_GOAL = 50000; // obiectivul de like-uri setat în TikStage (actualizat din widget:settings dacă vine)
+  var qs;
+  try { qs = new URLSearchParams(location.search); } catch (e) { qs = { get: function () { return null; } }; }
+  var DEMO = qs.get('tsdemo') === '1';
+
+  var promo = document.querySelector('.promo');
+  var labelEl = document.getElementById('promo-label');
+  var handleEl = document.getElementById('promo-handle');
+  var base = window.KipPromo;
+  if (!promo || !labelEl || !handleEl || !base || typeof base.current !== 'function') return;
+
+  /* ---------- helpers ---------- */
+  function num(v) { return typeof v === 'number' && isFinite(v) && v >= 0 ? Math.floor(v) : null; }
+  function fmt(n) { try { return Number(n).toLocaleString('ro-RO'); } catch (e) { return String(n); } }
+  function str(v, max) { if (typeof v !== 'string') return ''; v = v.trim(); return v.length > (max || 60) ? v.slice(0, max || 60) : v; }
+  function person(x) {
+    if (!x || typeof x !== 'object') return null;
+    var name = str(x.name);
+    if (!name) return null;
+    var av = typeof x.avatar === 'string' && /^https:\/\//.test(x.avatar) ? x.avatar : '';
+    var n = num(x.n); if (n === null) n = num(x.diamonds); // top[] folosește 'diamonds', supp[] folosește 'n'
+    return { name: name, avatar: av, n: n || 0, gift: str(x.gift) };
+  }
+  function people(a) {
+    var out = [];
+    if (!Array.isArray(a)) return out;
+    for (var i = 0; i < a.length && out.length < 3; i++) { var p = person(a[i]); if (p) out.push(p); }
+    return out;
+  }
+
+  /* ---------- state ---------- */
+  var st = null;           // cleaned banner:state
+  var liveAnchor = null;   // local ms when live started
+  var goalTarget = DEFAULT_LIKE_GOAL, goalMetric = 'likes';
+  var lastGiftKey = '', lastFollowKey = '';
+  var highlight = null;    // 'gift' | 'follow' to jump to
+  var demoStart = Date.now();
+
+  function clean(d) {
+    if (!d || typeof d !== 'object') return null;
+    var follow = d.follow && typeof d.follow === 'object' && str(d.follow.name) ? { name: str(d.follow.name) } : null;
+    var g = d.gift;
+    var gift = g && typeof g === 'object' && str(g.name) && str(g.gift)
+      ? { name: str(g.name), gift: str(g.gift), count: Math.max(1, num(g.count) || 1) } : null;
+    var goalN = [null, null];
+    if (Array.isArray(d.goalN)) for (var i = 0; i < 2; i++) goalN[i] = num(d.goalN[i]);
+    return {
+      viewers: num(d.viewers) || 0, likes: num(d.likes) || 0, diamonds: num(d.diamonds) || 0,
+      follows: num(d.follows) || 0, gifts: num(d.gifts) || 0,
+      liveSec: num(d.liveSec),
+      top: people(d.top), likers: people(d.likers), combos: people(d.combos), supp: people(d.supp),
+      follow: follow, gift: gift, goalN: goalN
+    };
+  }
+
+  function applyState(d, initial) {
+    var s = clean(d);
+    if (!s) return;
+    if (s.liveSec !== null) {
+      var a = Date.now() - s.liveSec * 1000;
+      if (liveAnchor === null || Math.abs(a - liveAnchor) > 2000) liveAnchor = a;
+    } else if (!DEMO) {
+      liveAnchor = null;
+    }
+    if (s.gift) {
+      var gk = s.gift.name + '|' + s.gift.gift + '|' + s.gift.count;
+      if (!initial && lastGiftKey && gk !== lastGiftKey) highlight = 'gift';
+      lastGiftKey = gk;
+    }
+    if (s.follow) {
+      if (!initial && lastFollowKey && s.follow.name !== lastFollowKey) highlight = highlight || 'follow';
+      lastFollowKey = s.follow.name;
+    }
+    st = s;
+  }
+
+  function applySettings(p) {
+    try {
+      var goals = p && p.settings && Array.isArray(p.settings.goals) ? p.settings.goals : null;
+      if (!goals) return;
+      for (var i = 0; i < goals.length; i++) {
+        var g = goals[i];
+        if (g && g.metric === 'likes' && num(g.target) > 0) { goalTarget = num(g.target); goalMetric = 'likes'; return; }
+      }
+    } catch (e) {}
+  }
+
+  /* ---------- demo data (FAKE, only with ?tsdemo=1) ---------- */
+  var demoGift = { name: 'Andrei', gift: 'Trandafir', count: 5 };
+  var demoFollow = { name: 'Maria' };
+  function demoState() {
+    var t = Math.floor((Date.now() - demoStart) / 1000);
+    var likes = 32400 + t * 37;
+    return {
+      viewers: 1284 + (t % 40), likes: likes, diamonds: 8750 + t * 3,
+      liveSec: 5025 + t,
+      top: [{ name: 'Dani', n: 3174 }],
+      supp: [{ name: 'Dani', n: 3174 }, { name: 'Faruk Altunsoy', n: 3074 }, { name: 'Infinity', n: 2000 }],
+      gift: demoGift, follow: demoFollow, goalN: [null, null]
+    };
+  }
+  if (DEMO) {
+    applyState(demoState(), true);
+    liveAnchor = Date.now() - (5025) * 1000;
+    setInterval(function () { try { applyState(demoState(), true); } catch (e) {} }, 1000);
+    // simulate new events so the highlight jump can be previewed
+    setTimeout(function () { demoGift = { name: 'Alexandra', gift: 'Leu', count: 1 }; applyState(demoState(), false); }, 40000);
+    setTimeout(function () { demoFollow = { name: 'Cristian' }; applyState(demoState(), false); }, 70000);
+  }
+
+  /* ---------- websocket ---------- */
+  var ws = null, retryTimer = null, backoff = 3000, gotState = false;
+  function scheduleReconnect() {
+    if (retryTimer) return;
+    retryTimer = setTimeout(function () { retryTimer = null; connect(); }, backoff);
+    backoff = Math.min(backoff * 2, 60000);
+  }
+  function connect() {
+    if (DEMO) return;
+    try {
+      ws = new WebSocket(WS_URL);
+    } catch (e) { scheduleReconnect(); return; }
+    ws.onopen = function () { backoff = 3000; gotState = false; };
+    ws.onmessage = function (e) {
+      try {
+        var msg = JSON.parse(e.data);
+        if (!msg || typeof msg !== 'object') return;
+        if (msg.event === 'banner:state') { applyState(msg.data, !gotState); gotState = true; }
+        else if (msg.event === 'widget:settings') applySettings(msg.data);
+        else if (msg.event === 'banner:moment') { /* momentele (mulțumiri, cufăr) nu au slide propriu în bară */ }
+        else if (msg.event === 'widget:reset') { st = null; liveAnchor = null; }
+      } catch (err) {}
+    };
+    ws.onclose = function (ev) { scheduleReconnectFor(ev); };
+    ws.onerror = function () { try { ws.close(); } catch (e) {} };
+  }
+  function scheduleReconnectFor(ev) {
+    if (ev && ev.code === 4003) backoff = Math.max(backoff, 60000);
+    scheduleReconnect();
+  }
+  connect();
+
+  /* ---------- slides ---------- */
+  function liveNow() { return DEMO || (st && st.liveSec !== null); }
+  function liveSeconds() {
+    if (liveAnchor === null) return null;
+    return Math.max(0, Math.floor((Date.now() - liveAnchor) / 1000));
+  }
+  function hms(s) {
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(h) + ':' + p(m) + ':' + p(x);
+  }
+  function goalCurrent() {
+    if (!st) return null;
+    if (goalMetric === 'likes') return st.likes;
+    return null;
+  }
+
+  function availableStats() {
+    var out = [];
+    if (!st || !liveNow()) return out;
+    out.push('stats');
+    if (liveSeconds() !== null) out.push('duration');
+    if (st.top.length || st.supp.length) out.push('top');
+    if (st.supp.length >= 2 || st.top.length >= 2) out.push('top3');
+    if (st.gift) out.push('gift');
+    if (st.follow) out.push('follow');
+    if (goalTarget > 0 && goalCurrent() !== null) out.push('goal');
+    return out;
+  }
+
+  // DOM for stat slides, created once
+  var box = document.createElement('div');
+  box.className = 'ts-slide';
+  box.setAttribute('aria-live', 'off');
+  promo.appendChild(box);
+  var demoTag = null;
+  if (DEMO) {
+    demoTag = document.createElement('div');
+    demoTag.className = 'ts-demo-tag';
+    demoTag.textContent = 'DEMO · DATE FICTIVE';
+    var scene = document.getElementById('scene');
+    if (scene) scene.appendChild(demoTag);
+  }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function avatar(p) {
+    if (!p || !p.avatar) return null;
+    var im = document.createElement('img');
+    im.className = 'ts-av'; im.alt = ''; im.referrerPolicy = 'no-referrer';
+    im.onerror = function () { im.style.display = 'none'; };
+    im.src = p.avatar;
+    return im;
+  }
+
+  var durationEl = null;
+  function renderStat(id) {
+    box.textContent = '';
+    durationEl = null;
+    promo.classList.remove('is-account', 'is-thanks', 'is-sponsor');
+    promo.classList.add('is-ts');
+    if (id === 'stats') {
+      var row = el('div', 'ts-row');
+      [['Vizitatori', st.viewers], ['Like-uri', st.likes], ['Diamante', st.diamonds]].forEach(function (c) {
+        var cell = el('div', 'ts-cell');
+        cell.appendChild(el('small', 'ts-k', c[0]));
+        cell.appendChild(el('b', 'ts-v', fmt(c[1])));
+        row.appendChild(cell);
+      });
+      box.appendChild(row);
+    } else if (id === 'duration') {
+      var d = el('div', 'ts-line');
+      d.appendChild(el('small', 'ts-k', 'Durata live-ului'));
+      durationEl = el('b', 'ts-v ts-time', hms(liveSeconds() || 0));
+      d.appendChild(durationEl);
+      box.appendChild(d);
+    } else if (id === 'top') {
+      var t = st.top[0] || st.supp[0];
+      var l = el('div', 'ts-person');
+      var a = avatar(t); if (a) l.appendChild(a);
+      var txt = el('div', 'ts-txt');
+      txt.appendChild(el('small', 'ts-k', st.top.length ? 'Top donator' : 'Top susținător'));
+      var nm = el('b', 'ts-v ts-name');
+      nm.appendChild(el('span', 'ts-nm', t.name));
+      if (t.n) nm.appendChild(el('span', 'ts-n', fmt(t.n)));
+      txt.appendChild(nm);
+      l.appendChild(txt);
+      box.appendChild(l);
+    } else if (id === 'top3') {
+      var list = st.supp.length >= 2 ? st.supp : st.top;
+      var w = el('div', 'ts-line');
+      w.appendChild(el('small', 'ts-k', st.supp.length >= 2 ? 'Top 3 susținători' : 'Top 3 donatori'));
+      var line = el('b', 'ts-v ts-top3');
+      list.slice(0, 3).forEach(function (p, i) {
+        var s = el('span', 'ts-p');
+        s.appendChild(el('i', 'ts-rk', (i + 1) + '.'));
+        s.appendChild(el('span', 'ts-nm', p.name));
+        line.appendChild(s);
+      });
+      w.appendChild(line);
+      box.appendChild(w);
+    } else if (id === 'gift') {
+      var g = el('div', 'ts-line');
+      g.appendChild(el('small', 'ts-k', 'Ultimul cadou'));
+      var gt = el('b', 'ts-v ts-sentence');
+      gt.appendChild(el('span', 'ts-nm', st.gift.name));
+      gt.appendChild(document.createTextNode(' a trimis '));
+      gt.appendChild(el('span', 'ts-gold', st.gift.count + '× ' + st.gift.gift));
+      g.appendChild(gt);
+      box.appendChild(g);
+    } else if (id === 'follow') {
+      var f = el('div', 'ts-line');
+      f.appendChild(el('small', 'ts-k', 'Urmăritor nou'));
+      var ft = el('b', 'ts-v ts-sentence');
+      ft.appendChild(document.createTextNode('Bun venit, '));
+      ft.appendChild(el('span', 'ts-nm ts-gold', st.follow.name));
+      ft.appendChild(document.createTextNode('!'));
+      f.appendChild(ft);
+      box.appendChild(f);
+    } else if (id === 'goal') {
+      var cur = goalCurrent() || 0;
+      var pct = Math.max(0, Math.min(100, cur / goalTarget * 100));
+      var gw = el('div', 'ts-goal');
+      var head = el('div', 'ts-goal-head');
+      head.appendChild(el('small', 'ts-k', 'Obiectiv like-uri'));
+      var nums = el('b', 'ts-goal-n');
+      nums.appendChild(el('span', 'ts-gold', fmt(cur)));
+      nums.appendChild(el('span', 'ts-sep', ' / ' + fmt(goalTarget)));
+      head.appendChild(nums);
+      gw.appendChild(head);
+      var bar = el('div', 'ts-bar');
+      var fill = el('div', 'ts-fill');
+      fill.style.width = pct.toFixed(1) + '%';
+      bar.appendChild(fill);
+      gw.appendChild(bar);
+      box.appendChild(gw);
+    }
+  }
+
+  function renderBase(i) {
+    promo.classList.remove('is-ts');
+    base.render(i);
+  }
+
+  /* ---------- rotation ---------- */
+  var active = false;       // stats rotation running
+  var seqIndex = 0, statCursor = 0, lastKey = '';
+  var shownStat = null;
+
+  function pickNext(slot) {
+    var stats = availableStats();
+    if (highlight && stats.indexOf(highlight) >= 0) {
+      var h = highlight; highlight = null;
+      return 's:' + h;
+    }
+    highlight = null;
+    if (base.isSponsor(base.current())) return 'b:' + base.current();
+    if (stats.length && slot % STAT_EVERY === 1) {
+      var id = stats[statCursor % stats.length];
+      statCursor++;
+      return 's:' + id;
+    }
+    return 'b:' + base.current();
+  }
+
+  function show(key, animate) {
+    lastKey = key;
+    function paint() {
+      if (key.charAt(0) === 's') { shownStat = key.slice(2); lastSig = statSig(shownStat); renderStat(shownStat); }
+      else { shownStat = null; renderBase(base.current()); }
+      promo.classList.remove('leaving');
+      if (animate) promo.classList.add('entering');
+    }
+    if (!animate) { paint(); return; }
+    promo.classList.remove('entering');
+    promo.classList.add('leaving');
+    setTimeout(paint, TRANS_MS);
+  }
+
+  function startActive() {
+    active = true;
+    base.paused = true;
+    seqIndex = 0; statCursor = 0;
+    show(pickNext(seqIndex), true);
+  }
+  function stopActive() {
+    active = false;
+    base.paused = false;
+    shownStat = null;
+    promo.classList.remove('is-ts');
+    // the base rotation re-renders itself on its next change; force a clean repaint now
+    promo.classList.remove('leaving');
+    renderBase(base.current());
+  }
+
+  var lastBase = base.current();
+  setInterval(function () {
+    try {
+      var live = !!liveNow() && availableStats().length > 0;
+      if (live && !active) { startActive(); lastBase = base.current(); return; }
+      if (!live && active) { stopActive(); lastBase = base.current(); return; }
+      if (!active) return;
+
+      // refresh the currently shown stat in place (numbers change), without animation
+      if (shownStat && shownStat !== 'duration' && !promo.classList.contains('leaving')) {
+        var stats = availableStats();
+        if (stats.indexOf(shownStat) < 0) { shownStat = null; }
+        else refreshInPlace();
+      }
+
+      var b = base.current();
+      var changed = b !== lastBase;
+      lastBase = b;
+      if (highlight) { seqIndex++; show(pickNext(seqIndex), true); return; }
+      if (changed) { seqIndex++; show(pickNext(seqIndex), true); }
+    } catch (e) {}
+  }, 100);
+
+  var lastSig = '';
+  function statSig(id) {
+    if (!st) return id;
+    try {
+      if (id === 'goal') return id + '|' + goalCurrent() + '|' + goalTarget;
+      return id + '|' + JSON.stringify([st.viewers, st.likes, st.diamonds, st.top, st.supp, st.gift, st.follow]);
+    } catch (e) { return id; }
+  }
+  function refreshInPlace() {
+    if (!shownStat || shownStat === 'duration' || promo.classList.contains('leaving')) return;
+    if (availableStats().indexOf(shownStat) < 0) return;
+    var sig = statSig(shownStat);
+    if (sig === lastSig) return;
+    lastSig = sig;
+    renderStat(shownStat);
+  }
+
+  setInterval(function () {
+    try {
+      if (durationEl && liveSeconds() !== null) durationEl.textContent = hms(liveSeconds());
+    } catch (e) {}
+  }, 500);
+
+  window.KipTikStage = { state: function () { return st; }, live: liveNow, active: function () { return active; } };
+})();

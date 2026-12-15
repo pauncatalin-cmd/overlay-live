@@ -530,6 +530,8 @@
       emit(payload({ type: 'follow', for: 'bar', userId: 'panel-bar' }), 'Bun venit, ' + p.nick + '!');
     } else if (kind === 'thanks') {
       emit(payload({ type: 'gift', for: 'bar', userId: 'panel-bar', gift: true, diamonds: p.coins }), 'Mulțumire cadou');
+    } else if (kind === 'top') {
+      emit({ type: 'top', for: 'top' }, 'Top rotativ');
     }
   }
 

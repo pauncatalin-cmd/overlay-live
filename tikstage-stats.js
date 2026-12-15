@@ -3,11 +3,13 @@
 (function () {
   'use strict';
   var WS_URL = 'wss://www.tikstage.com/ws/widget?cid=146403&widget=live-banner';
-  var TRANS_MS = 300, STAT_EVERY = 2; // un slide de statistici la fiecare 2 schimbări
+  var TRANS_MS = 300, STAT_EVERY = 2;
+  var THANKS_HOLD_MS = 5000; // mulțumirea rămâne pe bară ~5 s (ca momentS din widgetul TikStage), apoi revine rotația // un slide de statistici la fiecare 2 schimbări
   var DEFAULT_LIKE_GOAL = 50000; // obiectivul de like-uri setat în TikStage (actualizat din widget:settings dacă vine)
   var qs;
   try { qs = new URLSearchParams(location.search); } catch (e) { qs = { get: function () { return null; } }; }
   var DEMO = qs.get('tsdemo') === '1';
+  var DEMO_AVATAR = 'assets/demo-avatar.svg'; // siluetă neutră, doar pentru ?tsdemo=1
 
   var promo = document.querySelector('.promo');
   var labelEl = document.getElementById('promo-label');
@@ -23,9 +25,21 @@
     if (!x || typeof x !== 'object') return null;
     var name = str(x.name);
     if (!name) return null;
-    var av = typeof x.avatar === 'string' && /^https:\/\//.test(x.avatar) ? x.avatar : '';
+    var av = avatarUrl(x.avatar);
     var n = num(x.n); if (n === null) n = num(x.diamonds); // top[] folosește 'diamonds', supp[] folosește 'n'
     return { name: name, avatar: av, n: n || 0, gift: str(x.gift) };
+  }
+  /* Avatar: doar https (sau imaginea locală de demo). URL-urile de pe TikTok CDN trec prin proxy-ul weserv, ca în widgetul TikStage. */
+  function avatarUrl(u) {
+    if (typeof u !== 'string' || !u) return '';
+    if (DEMO && u === DEMO_AVATAR) return u;
+    if (!/^https:\/\//.test(u)) return '';
+    if (u.indexOf('tiktokcdn') >= 0 || u.indexOf('tiktok.com') >= 0) return 'https://images.weserv.nl/?url=' + encodeURIComponent(u) + '&default=1&maxage=1d';
+    return u;
+  }
+  function initial(name) {
+    var ch = Array.from(String(name || '?').trim())[0] || '?';
+    try { return ch.toLocaleUpperCase('ro-RO'); } catch (e) { return ch.toUpperCase(); }
   }
   function people(a) {
     var out = [];
@@ -39,7 +53,10 @@
   var liveAnchor = null;   // local ms when live started
   var goalTarget = DEFAULT_LIKE_GOAL, goalMetric = 'likes';
   var lastGiftKey = '', lastFollowKey = '';
-  var highlight = null;    // 'gift' | 'follow' to jump to
+  var highlight = null;    // 'gift' | 'follow' | 'thanks' to jump to
+  var thanks = null;       // last banner:moment thanks {name, avatar, gift, diamonds}
+  var thanksQueue = false;
+  var thanksHoldUntil = 0;
   var demoStart = Date.now();
 
   function clean(d) {
@@ -67,10 +84,11 @@
       if (liveAnchor === null || Math.abs(a - liveAnchor) > 2000) liveAnchor = a;
     } else if (!DEMO) {
       liveAnchor = null;
+      thanks = null; thanksQueue = false; // offline: fără mulțumiri vechi la următorul live
     }
     if (s.gift) {
       var gk = s.gift.name + '|' + s.gift.gift + '|' + s.gift.count;
-      if (!initial && lastGiftKey && gk !== lastGiftKey) highlight = 'gift';
+      if (!initial && lastGiftKey && gk !== lastGiftKey && highlight !== 'thanks') highlight = 'gift';
       lastGiftKey = gk;
     }
     if (s.follow) {
@@ -78,6 +96,16 @@
       lastFollowKey = s.follow.name;
     }
     st = s;
+  }
+
+  /* banner:moment {kind:'thanks', name, avatar, gift, diamonds} – mulțumire pentru un cadou */
+  function applyMoment(m) {
+    if (!m || typeof m !== 'object' || m.kind !== 'thanks') return;
+    var name = str(m.name);
+    if (!name) return;
+    thanks = { name: name, avatar: avatarUrl(m.avatar), gift: str(m.gift), diamonds: num(m.diamonds) || 0 };
+    if (liveNow()) highlight = 'thanks';
+    else thanksQueue = true; // primit înainte de primul state: apare după ce știm că e live
   }
 
   function applySettings(p) {
@@ -100,8 +128,8 @@
     return {
       viewers: 1284 + (t % 40), likes: likes, diamonds: 8750 + t * 3,
       liveSec: 5025 + t,
-      top: [{ name: 'Dani', n: 3174 }],
-      supp: [{ name: 'Dani', n: 3174 }, { name: 'Faruk Altunsoy', n: 3074 }, { name: 'Infinity', n: 2000 }],
+      top: [{ name: 'Dani', avatar: DEMO_AVATAR, n: 3174 }],
+      supp: [{ name: 'Dani', avatar: DEMO_AVATAR, n: 3174 }, { name: 'Faruk Altunsoy', n: 3074 }, { name: 'Infinity', n: 2000 }],
       gift: demoGift, follow: demoFollow, goalN: [null, null]
     };
   }
@@ -110,7 +138,9 @@
     liveAnchor = Date.now() - (5025) * 1000;
     setInterval(function () { try { applyState(demoState(), true); } catch (e) {} }, 1000);
     // simulate new events so the highlight jump can be previewed
-    setTimeout(function () { demoGift = { name: 'Alexandra', gift: 'Leu', count: 1 }; applyState(demoState(), false); }, 40000);
+    setTimeout(function () { demoGift = { name: 'Alexandra', gift: 'Leu', count: 1 }; applyState(demoState(), false); try { applyMoment({ kind: 'thanks', name: 'Alexandra', avatar: DEMO_AVATAR, gift: 'Leu', diamonds: 1200 }); } catch (e) {} }, 40000);
+    // a doua mulțumire, fără poză: se văd inițialele
+    setTimeout(function () { try { applyMoment({ kind: 'thanks', name: 'Bogdan', avatar: '', gift: 'Galaxie', diamonds: 1000 }); } catch (e) {} }, 95000);
     setTimeout(function () { demoFollow = { name: 'Cristian' }; applyState(demoState(), false); }, 70000);
   }
 
@@ -133,8 +163,8 @@
         if (!msg || typeof msg !== 'object') return;
         if (msg.event === 'banner:state') { applyState(msg.data, !gotState); gotState = true; }
         else if (msg.event === 'widget:settings') applySettings(msg.data);
-        else if (msg.event === 'banner:moment') { /* momentele (mulțumiri, cufăr) nu au slide propriu în bară */ }
-        else if (msg.event === 'widget:reset') { st = null; liveAnchor = null; }
+        else if (msg.event === 'banner:moment') applyMoment(msg.data);
+        else if (msg.event === 'widget:reset') { st = null; liveAnchor = null; thanks = null; thanksQueue = false; }
       } catch (err) {}
     };
     ws.onclose = function (ev) { scheduleReconnectFor(ev); };
@@ -172,6 +202,7 @@
     if (st.supp.length >= 2 || st.top.length >= 2) out.push('top3');
     if (st.gift) out.push('gift');
     if (st.follow) out.push('follow');
+    if (thanks) out.push('thanks');
     if (goalTarget > 0 && goalCurrent() !== null) out.push('goal');
     return out;
   }
@@ -196,13 +227,21 @@
     if (text != null) e.textContent = text;
     return e;
   }
-  function avatar(p) {
-    if (!p || !p.avatar) return null;
-    var im = document.createElement('img');
-    im.className = 'ts-av'; im.alt = ''; im.referrerPolicy = 'no-referrer';
-    im.onerror = function () { im.style.display = 'none'; };
-    im.src = p.avatar;
-    return im;
+  /* Avatar rotund; dacă lipsește sau nu se încarcă, rămân inițialele dedesubt. */
+  function avatar(p, always) {
+    if (!always && !(p && p.avatar)) return null; // top donator fără poză: ca înainte, fără cerc
+    var a = el('span', 'ts-ava');
+    a.appendChild(el('b', 'ts-ini', initial(p && p.name)));
+    if (p && p.avatar) {
+      var im = document.createElement('img');
+      im.className = 'ts-av'; im.alt = ''; im.referrerPolicy = 'no-referrer';
+      im.style.visibility = 'hidden';
+      im.onload = function () { im.style.visibility = ''; };
+      im.onerror = function () { im.style.display = 'none'; };
+      im.src = p.avatar;
+      a.appendChild(im);
+    }
+    return a;
   }
 
   var durationEl = null;
@@ -269,6 +308,29 @@
       ft.appendChild(document.createTextNode('!'));
       f.appendChild(ft);
       box.appendChild(f);
+    } else if (id === 'thanks' && thanks) {
+      var th = el('div', 'ts-person ts-thanks');
+      th.appendChild(avatar(thanks, true));
+      var tt = el('div', 'ts-txt');
+      tt.appendChild(el('small', 'ts-k', 'Mulțumim pentru cadou'));
+      var ts2 = el('b', 'ts-v ts-sentence');
+      ts2.appendChild(document.createTextNode('Mulțumesc, '));
+      ts2.appendChild(el('span', 'ts-nm', thanks.name));
+      ts2.appendChild(document.createTextNode('!'));
+      if (thanks.gift || thanks.diamonds) {
+        var gd = el('span', 'ts-gift');
+        if (thanks.gift) gd.appendChild(el('span', 'ts-gold ts-giftname', thanks.gift));
+        if (thanks.diamonds) {
+          var dm = el('span', 'ts-dia');
+          dm.appendChild(el('i', 'ts-gem', '◆'));
+          dm.appendChild(document.createTextNode(fmt(thanks.diamonds)));
+          gd.appendChild(dm);
+        }
+        ts2.appendChild(gd);
+      }
+      tt.appendChild(ts2);
+      th.appendChild(tt);
+      box.appendChild(th);
     } else if (id === 'goal') {
       var cur = goalCurrent() || 0;
       var pct = Math.max(0, Math.min(100, cur / goalTarget * 100));
@@ -298,11 +360,13 @@
   var active = false;       // stats rotation running
   var seqIndex = 0, statCursor = 0, lastKey = '';
   var shownStat = null;
+  var thanksHoldKey = '';
 
   function pickNext(slot) {
     var stats = availableStats();
     if (highlight && stats.indexOf(highlight) >= 0) {
       var h = highlight; highlight = null;
+      if (h === 'thanks') thanksHoldKey = 's:thanks';
       return 's:' + h;
     }
     highlight = null;
@@ -320,6 +384,8 @@
     function paint() {
       if (key.charAt(0) === 's') { shownStat = key.slice(2); lastSig = statSig(shownStat); renderStat(shownStat); }
       else { shownStat = null; renderBase(base.current()); }
+      thanksHoldUntil = shownStat === 'thanks' && key === thanksHoldKey ? Date.now() + THANKS_HOLD_MS : 0;
+      thanksHoldKey = '';
       promo.classList.remove('leaving');
       if (animate) promo.classList.add('entering');
     }
@@ -349,6 +415,7 @@
   setInterval(function () {
     try {
       var live = !!liveNow() && availableStats().length > 0;
+      if (thanksQueue && live) { thanksQueue = false; highlight = 'thanks'; }
       if (live && !active) { startActive(); lastBase = base.current(); return; }
       if (!live && active) { stopActive(); lastBase = base.current(); return; }
       if (!active) return;
@@ -364,7 +431,10 @@
       var changed = b !== lastBase;
       lastBase = b;
       if (highlight) { seqIndex++; show(pickNext(seqIndex), true); return; }
-      if (changed) { seqIndex++; show(pickNext(seqIndex), true); }
+      if (changed) {
+        if (shownStat === 'thanks' && Date.now() < thanksHoldUntil) return; // ține mulțumirea pe ecran
+        seqIndex++; show(pickNext(seqIndex), true);
+      }
     } catch (e) {}
   }, 100);
 
@@ -373,6 +443,7 @@
     if (!st) return id;
     try {
       if (id === 'goal') return id + '|' + goalCurrent() + '|' + goalTarget;
+      if (id === 'thanks') return id + '|' + JSON.stringify(thanks);
       return id + '|' + JSON.stringify([st.viewers, st.likes, st.diamonds, st.top, st.supp, st.gift, st.follow]);
     } catch (e) { return id; }
   }

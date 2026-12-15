@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Panou de control — KIP ZONE</title>
-<link rel="stylesheet" href="panel.css?v=2">
+<link rel="stylesheet" href="panel.css?v=3">
 </head>
 <body>
 <div class="wrap">
@@ -14,8 +14,47 @@
       <p class="brand">KIPZONE<span>.RO</span></p>
       <h1>Panou de control</h1>
     </div>
-    <p id="status" class="status" data-state="off" role="status" aria-live="polite"><i></i><span>deconectat</span></p>
+    <div class="statuses">
+      <p id="ts-status" class="status" data-state="off" role="status" aria-live="polite"><i></i><span>TikStage</span></p>
+      <p id="status" class="status" data-state="off" role="status" aria-live="polite"><i></i><span>deconectat</span></p>
+    </div>
   </header>
+
+  <section class="card" aria-labelledby="ready-title">
+    <h2 id="ready-title" class="visually-hidden">Gata de live</h2>
+    <button type="button" class="primary ready-btn" id="ready">Gata de live</button>
+    <p class="hint">Oprește demo, reîncarcă sursele din OBS și verifică TikStage.</p>
+    <label class="field">CID TikStage<input id="ts-cid" value="146403" inputmode="numeric" autocomplete="off" spellcheck="false"></label>
+    <ul class="ready-list" id="ready-list" hidden>
+      <li data-k="obs"><span class="mark">·</span><span class="lab">OBS conectat</span><small class="why"></small></li>
+      <li data-k="demo"><span class="mark">·</span><span class="lab">Demo oprit</span><small class="why"></small></li>
+      <li data-k="sources"><span class="mark">·</span><span class="lab">Surse vizibile</span><small class="why"></small></li>
+      <li data-k="ts"><span class="mark">·</span><span class="lab">TikStage conectat</span><small class="why"></small></li>
+      <li data-k="live"><span class="mark">·</span><span class="lab">Live TikTok detectat</span><small class="why"></small></li>
+    </ul>
+  </section>
+
+  <section class="card" aria-labelledby="hist-title">
+    <h2 id="hist-title">Istoric live</h2>
+    <div class="counters" id="hist-counters">
+      <span><b id="cnt-follow">0</b> follow-uri noi</span>
+      <span><b id="cnt-gift">0</b> ◆ cadouri</span>
+      <span><b id="cnt-share">0</b> share-uri</span>
+    </div>
+    <div class="filters" role="group" aria-label="Filtru istoric">
+      <button type="button" class="is-on" data-filter="all">Toate</button>
+      <button type="button" data-filter="follow">Follow</button>
+      <button type="button" data-filter="gift">Cadouri</button>
+      <button type="button" data-filter="like">Like</button>
+      <button type="button" data-filter="share">Share</button>
+    </div>
+    <div class="row">
+      <button type="button" id="hist-clear">Golește</button>
+      <label class="check"><input type="checkbox" id="hist-autoclear" checked> Golește automat la live nou</label>
+    </div>
+    <p class="msg" id="hist-msg" role="status"></p>
+    <div class="hist" id="hist-list"></div>
+  </section>
 
   <section class="card" aria-labelledby="conn-title">
     <h2 id="conn-title">Conexiune OBS</h2>
@@ -111,6 +150,6 @@
     <p class="msg" id="overlay-msg" role="status"></p>
   </section>
 </div>
-<script src="panel.js?v=2"></script>
+<script src="panel.js?v=3"></script>
 </body>
 </html>

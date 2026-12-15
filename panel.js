@@ -10,7 +10,10 @@
     host: 'kipzone.panel.host',
     port: 'kipzone.panel.port',
     remember: 'kipzone.panel.remember',
-    password: 'kipzone.panel.password'
+    password: 'kipzone.panel.password',
+    cid: 'kipzone.panel.cid',
+    history: 'kipzone.panel.history',
+    autoclear: 'kipzone.panel.autoclear'
   };
 
   var ALERT_FLAGS = ['follow', 'gift', 'like', 'share', 'sound', 'followsound', 'giftsound'];
@@ -563,6 +566,721 @@
     if ((attempt || 0) < 12) requestAnimationFrame(function () { measureOverlay((attempt || 0) + 1); });
   }
 
+  /* ---------- Gata de live: URL fără demo / tsdemo / live=1 ---------- */
+  function stripTestParams(raw) {
+    var parts = splitUrl(raw);
+    var sp = new URLSearchParams(parts.query);
+    ['demo', 'tsdemo', 'live'].forEach(function (key) {
+      var v = sp.get(key);
+      if (v === '1' || v === 'true') sp.delete(key);
+    });
+    return writeUrl(parts, sp);
+  }
+  function urlHasTest(raw) {
+    var sp = new URLSearchParams(splitUrl(raw).query);
+    return ['demo', 'tsdemo', 'live'].some(function (key) {
+      var v = sp.get(key);
+      return v === '1' || v === 'true';
+    });
+  }
+  function prepareSource(name) {
+    return loadOne(name).then(function (url) {
+      var next = stripTestParams(url);
+      var had = urlHasTest(url);
+      return obsRequest('SetInputSettings', {
+        inputName: name,
+        inputSettings: { url: next },
+        overlay: true
+      }).then(function () {
+        return obsRequest('PressInputPropertiesButton', {
+          inputName: name,
+          propertyName: 'refreshnocache'
+        }).then(function () {
+          return { name: name, url: next, demoOk: !urlHasTest(next), hint: '' };
+        }, function (err) {
+          var demoOk = !urlHasTest(next) && !had;
+          return {
+            name: name, url: next, demoOk: demoOk,
+            hint: demoOk ? '' : ('„' + name + '”: URL salvat, dar reîncărcarea a eșuat.')
+          };
+        });
+      });
+    }).catch(function (err) {
+      return { name: name, demoOk: false, hint: '„' + name + '”: ' + errText(err) };
+    });
+  }
+  function prepareBoth() {
+    return Promise.all([prepareSource(ALERTS_INPUT), prepareSource(OVERLAY_INPUT)]).then(function (results) {
+      results.forEach(function (r) {
+        if (!r.url) return;
+        if (r.name === ALERTS_INPUT) {
+          alertsRaw = r.url;
+          fillAlerts(alertsFromUrl(r.url));
+        } else {
+          overlayRaw = r.url;
+          $('opt-tsdemo').checked = overlayFromUrl(r.url).tsdemo;
+        }
+      });
+      syncButtons();
+      var hints = [];
+      var ok = true;
+      results.forEach(function (r) {
+        if (!r.demoOk) { ok = false; if (r.hint) hints.push(r.hint); }
+      });
+      return { ok: ok, hint: hints.join(' ') || (ok ? '' : 'Nu am putut opri demo.') };
+    });
+  }
+
+  /* ---------- scene: sursa e vizibilă? inclusiv canvas vertical Aitum ---------- */
+  function parseAitumScenes(payload, out, seen) {
+    if (!out) out = [];
+    if (!seen) seen = [];
+    if (!payload || typeof payload !== 'object') return out;
+    if (seen.indexOf(payload) >= 0) return out;
+    seen.push(payload);
+    if (Array.isArray(payload)) {
+      payload.forEach(function (item) { parseAitumScenes(item, out, seen); });
+      return out;
+    }
+    var uuid = payload.sceneUuid || payload.uuid || payload.scene_uuid;
+    if (typeof uuid !== 'string' && typeof payload.id === 'string' && payload.id.indexOf('-') >= 0) uuid = payload.id;
+    var sceneName = payload.sceneName || payload.name || payload.scene_name || '';
+    if (typeof uuid === 'string' && /^[0-9a-fA-F-]{8,}$/.test(uuid)) {
+      if (!out.some(function (s) { return s.sceneUuid === uuid; })) {
+        out.push({ sceneUuid: uuid, sceneName: typeof sceneName === 'string' ? sceneName : '' });
+      }
+    }
+    Object.keys(payload).forEach(function (key) {
+      if (payload[key] && typeof payload[key] === 'object') parseAitumScenes(payload[key], out, seen);
+    });
+    return out;
+  }
+  function dedupeScenes(list) {
+    var out = [];
+    list.forEach(function (scene) {
+      if (!scene || (!scene.sceneUuid && !scene.sceneName)) return;
+      var dup = out.some(function (x) {
+        return (scene.sceneUuid && x.sceneUuid === scene.sceneUuid) ||
+          (!scene.sceneUuid && x.sceneName === scene.sceneName);
+      });
+      if (!dup) out.push(scene);
+    });
+    return out;
+  }
+  function gatherScenes() {
+    return obsRequest('GetSceneList').then(function (data) {
+      var scenes = [];
+      (data.scenes || []).forEach(function (s) {
+        if (!s) return;
+        scenes.push({ sceneName: s.sceneName || '', sceneUuid: s.sceneUuid || '' });
+      });
+      return obsRequest('CallVendorRequest', {
+        vendorName: 'aitum-vertical-canvas',
+        requestType: 'get_scenes',
+        requestData: {}
+      }).then(function (vendor) {
+        parseAitumScenes(vendor, scenes);
+        return dedupeScenes(scenes);
+      }, function () {
+        return dedupeScenes(scenes);
+      });
+    });
+  }
+  function listItems(scene) {
+    var req = {};
+    if (scene.sceneUuid) req.sceneUuid = scene.sceneUuid;
+    if (scene.sceneName) req.sceneName = scene.sceneName;
+    return obsRequest('GetSceneItemList', req).then(function (data) {
+      return data.sceneItems || [];
+    });
+  }
+  function listGroup(scene, item) {
+    var req = { groupName: item.sourceName || '' };
+    if (!req.groupName) return Promise.resolve([]);
+    if (scene.sceneUuid) req.sceneUuid = scene.sceneUuid;
+    if (scene.sceneName) req.sceneName = scene.sceneName;
+    return obsRequest('GetGroupSceneItemList', req).then(function (data) {
+      return data.sceneItems || [];
+    }).catch(function () { return []; });
+  }
+  function collectHits(scene, items, hits, depth) {
+    var jobs = [];
+    (items || []).forEach(function (item) {
+      var name = item.sourceName || item.inputName || '';
+      if (name === ALERTS_INPUT || name === OVERLAY_INPUT) {
+        if (!hits[name]) hits[name] = [];
+        hits[name].push({ enabled: item.sceneItemEnabled !== false, scene: scene.sceneName || 'canvas vertical' });
+      }
+      if (item.isGroup && depth < 2) {
+        jobs.push(listGroup(scene, item).then(function (children) {
+          return collectHits(scene, children, hits, depth + 1);
+        }));
+      }
+    });
+    return Promise.all(jobs);
+  }
+  function judgeVisibility(hits) {
+    var problems = [];
+    [ALERTS_INPUT, OVERLAY_INPUT].forEach(function (name) {
+      var list = (hits && hits[name]) || [];
+      if (!list.length) problems.push('„' + name + '” nu e în nicio scenă.');
+      else if (!list.some(function (hit) { return hit.enabled; })) problems.push('„' + name + '” e oprită în scenă.');
+    });
+    return { ok: problems.length === 0, hint: problems.join(' ') };
+  }
+  function checkSources() {
+    var hits = {};
+    hits[ALERTS_INPUT] = [];
+    hits[OVERLAY_INPUT] = [];
+    return gatherScenes().then(function (scenes) {
+      return Promise.all(scenes.map(function (scene) {
+        return listItems(scene).then(function (items) {
+          return collectHits(scene, items, hits, 0);
+        }).catch(function () {});
+      }));
+    }).then(function () {
+      return judgeVisibility(hits);
+    }).catch(function (err) {
+      return { ok: false, hint: errText(err) };
+    });
+  }
+
+  function setReadyItem(key, ok, hint) {
+    var li = document.querySelector('#ready-list [data-k="' + key + '"]');
+    if (!li) return;
+    li.classList.toggle('ok', !!ok);
+    li.classList.toggle('bad', !ok);
+    var mark = li.querySelector('.mark');
+    mark.textContent = ok ? '✓' : '✗';
+    mark.className = 'mark ' + (ok ? 'ok' : 'bad');
+    li.querySelector('.why').textContent = ok ? '' : (hint || '');
+  }
+  function markReadyPending() {
+    $('ready-list').hidden = false;
+    ['obs', 'demo', 'sources', 'ts', 'live'].forEach(function (key) {
+      var li = document.querySelector('#ready-list [data-k="' + key + '"]');
+      li.classList.remove('ok', 'bad');
+      var mark = li.querySelector('.mark');
+      mark.textContent = '…';
+      mark.className = 'mark';
+      li.querySelector('.why').textContent = '';
+    });
+  }
+  function waitTikStage(ms) {
+    return new Promise(function (resolve) {
+      function snap() {
+        return { connected: !!(feedOpen && bannerOpen && gotBanner), live: !!(tiktokLive && gotBanner) };
+      }
+      if (snap().connected) { resolve(snap()); return; }
+      var timer = setInterval(function () {
+        if (snap().connected) { clearInterval(timer); clearTimeout(stop); resolve(snap()); }
+      }, 200);
+      var stop = setTimeout(function () {
+        clearInterval(timer);
+        resolve(snap());
+      }, ms);
+    });
+  }
+  function goLive() {
+    var btn = $('ready');
+    btn.disabled = true;
+    markReadyPending();
+    var obsOk = !!authed;
+    setReadyItem('obs', obsOk, 'Apasă Conectează și verifică parola și portul.');
+    var demoJob = obsOk ? prepareBoth() : Promise.resolve({ ok: false, hint: 'OBS nu e conectat, nu pot opri demo.' });
+    var srcJob = obsOk ? checkSources() : Promise.resolve({ ok: false, hint: 'OBS nu e conectat, nu pot verifica scenele.' });
+    Promise.all([demoJob, srcJob, waitTikStage(8000)]).then(function (res) {
+      setReadyItem('demo', res[0].ok, res[0].hint);
+      setReadyItem('sources', res[1].ok, res[1].hint);
+      setReadyItem('ts', res[2].connected, 'TikStage nu a răspuns în 8 secunde. Verifică CID-ul și internetul.');
+      setReadyItem('live', res[2].live, 'TikTok nu e detectat ca live. Pornește live-ul și apasă din nou.');
+    }).catch(function () {
+      setReadyItem('demo', false, 'Verificarea a eșuat.');
+      setReadyItem('sources', false, 'Verificarea scenelor a eșuat.');
+    }).then(function () { btn.disabled = false; });
+  }
+
+  /* ---------- TikStage: evenimente + stare live ---------- */
+  var DEFAULT_CID = '146403';
+  var tsCid = DEFAULT_CID;
+  var feedOpen = false;
+  var bannerOpen = false;
+  var gotBanner = false;
+  var tiktokLive = false;
+  var liveBaseline = false;
+  var wasLive = false;
+  var lastLiveSec = null;
+  var feedCtl = null;
+  var bannerCtl = null;
+
+  function currentCid() {
+    var cid = String($('ts-cid').value || '').replace(/[^0-9]/g, '');
+    return cid || DEFAULT_CID;
+  }
+  function tsUrl(widget) {
+    return 'wss://www.tikstage.com/ws/widget?cid=' + encodeURIComponent(tsCid) + '&widget=' + widget;
+  }
+  function updateTsStatus() {
+    var el = $('ts-status');
+    if (!el) return;
+    var span = el.querySelector('span');
+    var label = tiktokLive && gotBanner ? 'TikStage · live' : 'TikStage';
+    if (feedOpen && bannerOpen && gotBanner) {
+      el.dataset.state = 'on';
+      span.textContent = label;
+    } else if (feedCtl || bannerCtl) {
+      el.dataset.state = 'wait';
+      span.textContent = label;
+    } else {
+      el.dataset.state = 'off';
+      span.textContent = 'TikStage';
+    }
+  }
+  function openTik(widget, onMsg, setOpen) {
+    var sock = null;
+    var retry = null;
+    var dead = false;
+    var attempt = 0;
+    function schedule() {
+      if (dead || retry) return;
+      var wait = Math.min(30000, 1000 * Math.pow(2, Math.min(attempt, 5)));
+      retry = setTimeout(function () { retry = null; open(); }, wait);
+    }
+    function open() {
+      if (dead) return;
+      attempt++;
+      var next;
+      try { next = new WebSocket(tsUrl(widget)); }
+      catch (e) { schedule(); return; }
+      sock = next;
+      sock.onopen = function () { attempt = 0; setOpen(true); updateTsStatus(); };
+      sock.onmessage = function (ev) {
+        var msg;
+        try { msg = JSON.parse(ev.data); } catch (e) { return; }
+        if (!msg || msg.event === 'system') return;
+        try { onMsg(msg); } catch (e) {}
+      };
+      sock.onerror = function () { try { sock.close(); } catch (e) {} };
+      sock.onclose = function () {
+        if (dead) return;
+        setOpen(false);
+        updateTsStatus();
+        schedule();
+      };
+    }
+    function stop() {
+      dead = true;
+      clearTimeout(retry);
+      if (sock) {
+        sock.onopen = null;
+        sock.onmessage = null;
+        sock.onerror = null;
+        sock.onclose = null;
+        try { sock.close(); } catch (e) {}
+      }
+      setOpen(false);
+    }
+    open();
+    return { stop: stop };
+  }
+  function stopTikStage() {
+    if (feedCtl) feedCtl.stop();
+    if (bannerCtl) bannerCtl.stop();
+    feedCtl = null;
+    bannerCtl = null;
+    feedOpen = false;
+    bannerOpen = false;
+    gotBanner = false;
+    tiktokLive = false;
+    updateTsStatus();
+  }
+  function startTikStage() {
+    stopTikStage();
+    tsCid = currentCid();
+    $('ts-cid').value = tsCid;
+    feedCtl = openTik('events-feed', onFeedMessage, function (v) { feedOpen = v; });
+    bannerCtl = openTik('live-banner', onBannerMessage, function (v) {
+      bannerOpen = v;
+      if (!v) gotBanner = false;
+    });
+    updateTsStatus();
+  }
+  function isLiveSec(v) {
+    return v !== null && v !== undefined && isFinite(Number(v));
+  }
+  function noteLiveSec(liveSec) {
+    var live = isLiveSec(liveSec);
+    var sec = live ? Math.floor(Number(liveSec)) : null;
+    if (liveBaseline) {
+      var fresh = (!wasLive && live) || (wasLive && live && lastLiveSec != null && sec + 15 < lastLiveSec);
+      if (fresh && $('hist-autoclear').checked) clearHistory('Istoric golit: a început un live nou.');
+    }
+    liveBaseline = true;
+    wasLive = live;
+    lastLiveSec = sec;
+    tiktokLive = live;
+    updateTsStatus();
+  }
+  function onBannerMessage(msg) {
+    if (!msg || msg.event !== 'banner:state' || !msg.data || typeof msg.data !== 'object') return;
+    gotBanner = true;
+    noteLiveSec(msg.data.liveSec);
+  }
+
+  /* ---------- istoric ---------- */
+  var GIFT_RO = {
+    rose: 'Trandafir', tiktok: 'TikTok', gg: 'GG', heart: 'Inimă', 'heart me': 'Heart Me',
+    'finger heart': 'Inimă cu degetele', 'ice cream cone': 'Înghețată', doughnut: 'Gogoașă',
+    cap: 'Șapcă', 'love you': 'Love You', rosa: 'Trandafir'
+  };
+  var HIST_MAX = 200;
+  var rows = [];
+  var likeMap = {};
+  var likeEpoch = 1;
+  var combos = {};
+  var followCount = 0;
+  var diamondCount = 0;
+  var shareCount = 0;
+  var histFilter = 'all';
+  var saveTimer = null;
+
+  function pick(d, keys) {
+    for (var i = 0; i < keys.length; i++) if (d[keys[i]] != null && d[keys[i]] !== '') return d[keys[i]];
+    return '';
+  }
+  function cleanName(n) {
+    n = String(n == null ? '' : n).trim().replace(/^@+/, '');
+    return (n || 'Cineva').slice(0, 60);
+  }
+  function fmt(n) {
+    try { return Number(n).toLocaleString('ro-RO'); } catch (e) { return String(n); }
+  }
+  function hhmm(ts) {
+    var d = new Date(ts);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function giftLabel(g) {
+    g = String(g || '').trim() || 'cadou';
+    return GIFT_RO[g.toLowerCase()] || g;
+  }
+  function giftValue(d, count) {
+    var total = Number(d.totalDiamonds);
+    if (isFinite(total) && total > 0) return total;
+    var dia = Number(d.diamonds);
+    if (isFinite(dia) && dia > 0) return dia;
+    var unit = Number(d.diamondCount);
+    if (isFinite(unit) && unit > 0) return unit * count;
+    return null;
+  }
+  function likeKeyOf(d, name) {
+    var id = pick(d, ['userId', 'user_id', 'uid', 'uniqueId', 'unique_id']);
+    if ((id == null || id === '') && d.user && typeof d.user === 'object') id = pick(d.user, ['userId', 'user_id', 'uid', 'uniqueId', 'id']);
+    id = String(id == null ? '' : id).trim();
+    if (!id || id === '0') return 'nick:' + name;
+    return 'id:' + id;
+  }
+  function comboWaitMs() {
+    var n = Number($('opt-combowait') && $('opt-combowait').value);
+    if (!isFinite(n)) n = 2.5;
+    n = Math.min(10, Math.max(0.3, n));
+    return Math.round(n * 1000);
+  }
+  function storeAvatar(u) {
+    u = String(u || '').trim();
+    if (!u || u.length > 2000) return '';
+    return u;
+  }
+  function avatarSrc(u) {
+    if (!u) return '';
+    if (/^data:image\//i.test(u)) return u;
+    if (!/^https?:\/\//i.test(u)) return '';
+    return 'https://images.weserv.nl/?url=' + encodeURIComponent(u) + '&default=1&maxage=1d';
+  }
+  function detailText(row) {
+    if (row.type === 'gift') {
+      var bit = (row.count > 1 ? fmt(row.count) + '× ' : '') + giftLabel(row.giftName);
+      if (row.diamonds) bit += ' · ' + fmt(row.diamonds) + ' ◆';
+      return bit;
+    }
+    if (row.type === 'like') return fmt(row.likeTotal || 0) + ' like-uri total';
+    if (row.type === 'share') return 'a dat share';
+    return 'urmăritor nou';
+  }
+  function typeLabel(type) {
+    return { follow: 'Follow', gift: 'Cadou', like: 'Like', share: 'Share' }[type] || type;
+  }
+  function replayData(row) {
+    var data = {
+      type: row.type,
+      nickname: row.name || 'Cineva',
+      userId: row.userId || 'panel-history'
+    };
+    if (row.avatar) data.avatar = row.avatar;
+    if (row.type === 'gift') {
+      data.giftName = row.giftName || 'cadou';
+      data.count = row.count || 1;
+      data.diamonds = row.diamonds || 0;
+      if (row.giftImage) data.giftImageUrl = row.giftImage;
+    }
+    if (row.type === 'like') data.likeCount = row.likeTotal || 0;
+    return data;
+  }
+  function trimRows() {
+    while (rows.length > HIST_MAX) {
+      var old = rows.pop();
+      if (old && old.likeKey && likeMap[old.likeKey] === old) delete likeMap[old.likeKey];
+    }
+  }
+  function saveHistoryNow() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    try {
+      lsSet(LS.history, JSON.stringify({
+        rows: rows.slice(0, HIST_MAX),
+        follows: followCount,
+        diamonds: diamondCount,
+        shares: shareCount,
+        likeEpoch: likeEpoch
+      }));
+    } catch (e) {}
+  }
+  function saveHistory() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveHistoryNow, 200);
+  }
+  function renderCounters() {
+    $('cnt-follow').textContent = fmt(followCount);
+    $('cnt-gift').textContent = fmt(diamondCount);
+    $('cnt-share').textContent = fmt(shareCount);
+  }
+  function renderHistory() {
+    var box = $('hist-list');
+    if (!box) return;
+    box.textContent = '';
+    var list = rows.filter(function (row) { return histFilter === 'all' || row.type === histFilter; });
+    if (!list.length) {
+      var empty = document.createElement('p');
+      empty.className = 'hist-empty';
+      empty.textContent = rows.length ? 'Nimic la acest filtru.' : 'Niciun eveniment încă.';
+      box.appendChild(empty);
+      return;
+    }
+    list.forEach(function (row) { box.appendChild(renderHistRow(row)); });
+  }
+  function renderHistRow(row) {
+    var wrap = document.createElement('article');
+    wrap.className = 'hist-row';
+    var ava = document.createElement('div');
+    ava.className = 'ava';
+    ava.textContent = (Array.from(row.name || '?')[0] || '?').toLocaleUpperCase('ro-RO');
+    var src = avatarSrc(row.avatar);
+    if (src) {
+      var img = document.createElement('img');
+      img.alt = '';
+      img.referrerPolicy = 'no-referrer';
+      img.src = src;
+      img.onerror = function () { img.remove(); };
+      ava.appendChild(img);
+    }
+    var body = document.createElement('div');
+    var top = document.createElement('div');
+    top.className = 'hist-top';
+    var name = document.createElement('div');
+    name.className = 'hist-name';
+    name.textContent = row.name || 'Cineva';
+    var time = document.createElement('div');
+    time.className = 'hist-time';
+    time.textContent = hhmm(row.t);
+    top.appendChild(name);
+    top.appendChild(time);
+    var detail = document.createElement('div');
+    detail.className = 'hist-detail';
+    var tag = document.createElement('span');
+    tag.className = 'tag t-' + row.type;
+    tag.textContent = typeLabel(row.type);
+    detail.appendChild(tag);
+    detail.appendChild(document.createTextNode(detailText(row)));
+    var actions = document.createElement('div');
+    actions.className = 'hist-actions';
+    var again = document.createElement('button');
+    again.type = 'button';
+    again.textContent = '▶ Arată din nou';
+    again.addEventListener('click', function () {
+      emit(replayData(row), 'Arată din nou: ' + (row.name || ''));
+    });
+    var copy = document.createElement('button');
+    copy.type = 'button';
+    copy.textContent = 'Copiază';
+    copy.addEventListener('click', function () { copyText(row.name || '', copy); });
+    actions.appendChild(again);
+    actions.appendChild(copy);
+    body.appendChild(top);
+    body.appendChild(detail);
+    body.appendChild(actions);
+    wrap.appendChild(ava);
+    wrap.appendChild(body);
+    return wrap;
+  }
+  function copyText(text, btn) {
+    function ok() {
+      var prev = btn.textContent;
+      btn.textContent = 'Copiat';
+      setTimeout(function () { btn.textContent = prev; }, 1200);
+    }
+    function fallback() {
+      var area = document.createElement('textarea');
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
+      try { document.execCommand('copy'); ok(); } catch (e) {}
+      area.remove();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, fallback);
+    else fallback();
+  }
+  function addRow(row) {
+    row.id = row.id || ('h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+    row.t = row.t || Date.now();
+    rows.unshift(row);
+    trimRows();
+    if (row.type === 'follow') followCount++;
+    if (row.type === 'share') shareCount++;
+    if (row.type === 'gift') diamondCount += row.diamonds || 0;
+    saveHistory();
+    renderCounters();
+    renderHistory();
+    return row;
+  }
+  function touchRow() {
+    saveHistory();
+    renderCounters();
+    renderHistory();
+  }
+  function personBits(d) {
+    return {
+      name: cleanName(pick(d, ['nickname', 'name', 'username'])),
+      avatar: storeAvatar(pick(d, ['avatar', 'profilePictureUrl', 'avatarUrl'])),
+      userId: String(pick(d, ['userId', 'user_id', 'uid', 'uniqueId']) || '')
+    };
+  }
+  function onFollowHist(d) {
+    var p = personBits(d);
+    addRow({ type: 'follow', name: p.name, avatar: p.avatar, userId: p.userId });
+  }
+  function onShareHist(d) {
+    var p = personBits(d);
+    addRow({ type: 'share', name: p.name, avatar: p.avatar, userId: p.userId });
+  }
+  function onLikeHist(d) {
+    var p = personBits(d);
+    var n = Math.max(0, Math.round(Number(pick(d, ['likeCount', 'count'])) || 0));
+    if (n <= 0) return;
+    var key = likeEpoch + '|' + likeKeyOf(d, p.name);
+    var row = likeMap[key];
+    if (!row || rows.indexOf(row) < 0) {
+      row = addRow({ type: 'like', name: p.name, avatar: p.avatar, userId: p.userId, likeTotal: n, likeKey: key });
+      likeMap[key] = row;
+      return;
+    }
+    row.likeTotal += n;
+    row.t = Date.now();
+    row.name = p.name;
+    if (p.avatar) row.avatar = p.avatar;
+    touchRow();
+  }
+  function onGiftHist(d) {
+    var p = personBits(d);
+    var gift = String(pick(d, ['giftName', 'gift']) || 'cadou').slice(0, 60);
+    var count = Math.max(1, Math.round(Number(pick(d, ['count', 'repeatCount'])) || 1));
+    var value = giftValue(d, count);
+    var image = storeAvatar(pick(d, ['giftImageUrl', 'giftImage', 'giftPictureUrl']));
+    var key = p.name + '|' + gift;
+    var pending = combos[key];
+    var row = pending && rows.filter(function (item) { return item.id === pending.rowId; })[0];
+    if (!row) {
+      var recent = null;
+      for (var i = 0; i < rows.length; i++) {
+        var candidate = rows[i];
+        if (candidate.type === 'gift' && candidate.name === p.name && candidate.giftName === gift && Date.now() - candidate.t < comboWaitMs() + 400) {
+          recent = candidate;
+          break;
+        }
+      }
+      row = recent;
+    }
+    if (!row) {
+      row = addRow({
+        type: 'gift', name: p.name, avatar: p.avatar, userId: p.userId,
+        giftName: gift, count: count, diamonds: value || 0, giftImage: image
+      });
+    } else {
+      var prev = row.diamonds || 0;
+      row.count = Math.max(row.count || 1, count);
+      if (value != null) row.diamonds = Math.max(prev, value);
+      diamondCount += (row.diamonds || 0) - prev;
+      if (p.avatar) row.avatar = p.avatar;
+      if (image) row.giftImage = image;
+      row.t = Date.now();
+      touchRow();
+    }
+    if (!pending) pending = combos[key] = { rowId: row.id, timer: null };
+    pending.rowId = row.id;
+    clearTimeout(pending.timer);
+    pending.timer = setTimeout(function () { delete combos[key]; }, comboWaitMs());
+  }
+  function onFeedMessage(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.event === 'widget:reset') {
+      likeEpoch++;
+      likeMap = {};
+      saveHistory();
+      return;
+    }
+    if (msg.event !== 'event') return;
+    var d = msg.data && typeof msg.data === 'object' ? msg.data : msg;
+    var type = String(d.type || '');
+    if (type === 'follow') onFollowHist(d);
+    else if (type === 'share') onShareHist(d);
+    else if (type === 'like') onLikeHist(d);
+    else if (type === 'gift' || type === 'combo') onGiftHist(d);
+  }
+  function clearHistory(reason) {
+    Object.keys(combos).forEach(function (key) { clearTimeout(combos[key].timer); });
+    combos = {};
+    rows = [];
+    likeMap = {};
+    likeEpoch++;
+    followCount = 0;
+    diamondCount = 0;
+    shareCount = 0;
+    saveHistoryNow();
+    renderCounters();
+    renderHistory();
+    if (reason) setMsg($('hist-msg'), reason, '');
+  }
+  function validRow(row) {
+    return row && typeof row === 'object' && (row.type === 'follow' || row.type === 'share' || row.type === 'like' || row.type === 'gift') && typeof row.name === 'string';
+  }
+  function restoreHistory() {
+    var raw = lsGet(LS.history);
+    if (!raw) { renderCounters(); renderHistory(); return; }
+    try {
+      var data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.rows)) throw new Error('bad');
+      rows = data.rows.filter(validRow).slice(0, HIST_MAX);
+      followCount = Math.max(0, Math.round(Number(data.follows) || 0));
+      diamondCount = Math.max(0, Math.round(Number(data.diamonds) || 0));
+      shareCount = Math.max(0, Math.round(Number(data.shares) || 0));
+      likeEpoch = Math.max(1, Math.round(Number(data.likeEpoch) || 1));
+      rows.forEach(function (row) {
+        if (row.type === 'like' && row.likeKey && String(row.likeKey).indexOf(likeEpoch + '|') === 0) likeMap[row.likeKey] = row;
+      });
+    } catch (e) { rows = []; }
+    renderCounters();
+    renderHistory();
+  }
+
   function restoreSession() {
     var host = lsGet(LS.host);
     var port = lsGet(LS.port);
@@ -630,6 +1348,32 @@
   });
   $('refresh-overlay').addEventListener('click', function () { refreshInput(OVERLAY_INPUT, overlayMsg); });
 
+  $('ready').addEventListener('click', goLive);
+  $('ts-cid').addEventListener('change', function () {
+    var cid = currentCid();
+    $('ts-cid').value = cid;
+    lsSet(LS.cid, cid);
+    if (cid !== tsCid) {
+      liveBaseline = false;
+      wasLive = false;
+      lastLiveSec = null;
+      startTikStage();
+    }
+  });
+  $('hist-clear').addEventListener('click', function () { clearHistory('Istoric golit.'); });
+  $('hist-autoclear').addEventListener('change', function () {
+    lsSet(LS.autoclear, $('hist-autoclear').checked ? '1' : '0');
+  });
+  document.querySelectorAll('[data-filter]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      histFilter = btn.getAttribute('data-filter') || 'all';
+      document.querySelectorAll('[data-filter]').forEach(function (other) {
+        other.classList.toggle('is-on', other === btn);
+      });
+      renderHistory();
+    });
+  });
+
   function whenFrameReady(frame, fn) {
     function run() { try { fn(); } catch (e) {} }
     try {
@@ -662,15 +1406,30 @@
   }
 
   restoreSession();
+  var savedCid = lsGet(LS.cid);
+  if (savedCid) $('ts-cid').value = String(savedCid).replace(/[^0-9]/g, '') || DEFAULT_CID;
+  if (lsGet(LS.autoclear) === '0') $('hist-autoclear').checked = false;
+  restoreHistory();
   updateVolLabel();
   syncButtons();
   layoutAlerts();
+  startTikStage();
 
   window.KipPanel = {
     alertsFromUrl: alertsFromUrl,
     alertsToUrl: alertsToUrl,
     overlayFromUrl: overlayFromUrl,
     overlayToUrl: overlayToUrl,
-    makeAuth: makeAuth
+    makeAuth: makeAuth,
+    stripTestParams: stripTestParams,
+    parseAitumScenes: parseAitumScenes,
+    judgeVisibility: judgeVisibility,
+    replayData: replayData,
+    feed: onFeedMessage,
+    banner: onBannerMessage,
+    rows: function () { return rows.map(function (row) { return JSON.parse(JSON.stringify(row)); }); },
+    counters: function () { return { follows: followCount, diamonds: diamondCount, shares: shareCount }; },
+    clearHistory: clearHistory,
+    detail: detailText
   };
 })();

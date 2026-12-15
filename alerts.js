@@ -27,8 +27,7 @@
     demo: q.get('demo') === '1',
     giftMin: num('giftmin', 1, 0, 1000000),
     giftMax: num('giftmax', 99, 0, 1000000),   // 100+ ramane la alerta TikStage „a venit regele”
-    likeEvery: num('likeevery', 20, 3, 3600),    // secunde minime intre doua alerte de like
-    likeMin: num('likemin', 1, 1, 100000),
+    likeStep: Math.round(num('likestep', 500, 1, 1000000)), // alerta la fiecare multiplu de like-uri, per persoana
     hold: num('hold', 4, 1.5, 20),               // secunde cat sta alerta pe ecran
     comboWait: num('combowait', 2.5, 0.3, 10),    // secunde de asteptare ca un combo sa se termine
     sound: flag('sound', true),
@@ -277,17 +276,55 @@
       action: [{ t: 'a dat share!' }] });
   }
 
-  var lastLikeAt = 0;
+  /* Total de like-uri pe live-ul curent, per persoana.
+     Cheie: user id daca evenimentul are unul, altfel nickname.
+     likeevery / likemin sunt ignorate. */
+  var likeTotals = {};
+  function likeUserId(d) {
+    var keys = ['userId', 'user_id', 'uid', 'uniqueId', 'unique_id'];
+    var id = pick(d, keys);
+    if ((id == null || id === '') && d.user && typeof d.user === 'object') id = pick(d.user, keys.concat(['id']));
+    id = String(id == null ? '' : id).trim();
+    if (!id || id === '0') return '';
+    return id;
+  }
+  function likeKey(d, name) {
+    var id = likeUserId(d);
+    return id ? ('id:' + id) : ('nick:' + name);
+  }
+  function likeAction(milestone) {
+    return [{ t: 'a dat ' }, { t: deLikes(milestone), b: true }, { t: ' în total!' }];
+  }
+  function resetLikeTotals() {
+    likeTotals = {};
+    for (var i = queue.length - 1; i >= 0; i--) {
+      if (queue[i].type === 'like') queue.splice(i, 1);
+    }
+  }
   function onLike(d) {
     var name = cleanName(pick(d, ['nickname', 'name', 'username']));
     var n = Math.max(0, Math.round(Number(pick(d, ['likeCount', 'count'])) || 0));
-    if (n && n < OPT.likeMin) return;
-    var now = Date.now();
-    if (now - lastLikeAt < OPT.likeEvery * 1000) { note('like throttled ' + name); return; }
-    if (queue.some(function (x) { return x.type === 'like'; })) return;
-    lastLikeAt = now;
-    enqueue({ type: 'like', name: name, avatar: pick(d, ['avatar', 'profilePictureUrl', 'avatarUrl']),
-      action: n ? [{ t: 'a dat ' }, { t: deLikes(n), b: true }, { t: '!' }] : [{ t: 'a dat like!' }] });
+    if (n <= 0) return;
+    var key = likeKey(d, name);
+    var prev = likeTotals[key] || 0;
+    var total = prev + n;
+    likeTotals[key] = total;
+    var step = OPT.likeStep;
+    var milestone = Math.floor(total / step) * step;
+    if (milestone <= prev) return;
+    var avatar = pick(d, ['avatar', 'profilePictureUrl', 'avatarUrl']);
+    var action = likeAction(milestone);
+    for (var i = 0; i < queue.length; i++) {
+      if (queue[i].type === 'like' && queue[i].likeKey === key) {
+        queue[i].name = name;
+        queue[i].action = action;
+        queue[i].milestone = milestone;
+        if (avatar) queue[i].avatar = avatar;
+        note('like update ' + name + ' ' + milestone);
+        return;
+      }
+    }
+    enqueue({ type: 'like', name: name, likeKey: key, avatar: avatar, milestone: milestone, action: action });
   }
 
   /* Cadouri: TikTok trimite combo-urile (streak) in mai multe mesaje cu repeatCount tot mai mare.
@@ -346,6 +383,7 @@
       ws.onmessage = function (e) {
         var m; try { m = JSON.parse(e.data); } catch (err) { return; }
         if (!m || m.event === 'system') return;
+        if (m.event === 'widget:reset') { resetLikeTotals(); note('widget reset'); return; }
         try { onMsg(m); } catch (err) { note('err ' + err.message); }
       };
       ws.onclose = function () { if (!retry) retry = setTimeout(function () { retry = null; open(); }, 3000); };
@@ -360,7 +398,7 @@
       var live = m.data.liveSec !== null && m.data.liveSec !== undefined;
       if (live !== isLive) note(live ? 'LIVE pornit' : 'LIVE oprit');
       isLive = live;
-      if (!live) { queue.length = 0; }
+      if (!live) { resetLikeTotals(); queue.length = 0; }
     });
     connect('events-feed', function (m) {
       if (m.event !== 'event') return;
@@ -383,22 +421,22 @@
       { type: 'gift', nickname: 'Andreea', avatar: '', giftName: 'Rose', count: 5, diamonds: 5 },
       { type: 'gift', nickname: 'Ioana', avatar: DEMO_AV, giftName: 'Rose', count: 1, diamonds: 1 },
       { type: 'share', nickname: 'Mihai', avatar: DEMO_AV },
-      { type: 'like', nickname: 'Alexandru', avatar: '', likeCount: 50 },
+      { type: 'like', nickname: 'Alexandru', avatar: DEMO_AV, userId: 'demo-alex', likeCounts: [200, 250, 100] },
       { type: 'gift', nickname: 'Vlad', avatar: '', giftName: 'Perfume', count: 2, diamonds: 40 },
       { type: 'gift', nickname: 'Regele', avatar: '', giftName: 'Lion', count: 1, diamonds: 299 } // >=100: nu trebuie sa apara
     ];
     var i = 0;
     (function step() {
       var d = seq[i % seq.length]; i++;
-      handleEvent(d, 'demo');
+      if (d.type === 'like' && d.likeCounts) {
+        d.likeCounts.forEach(function (n) {
+          handleEvent({ type: 'like', nickname: d.nickname, avatar: d.avatar, userId: d.userId, likeCount: n }, 'demo');
+        });
+      } else handleEvent(d, 'demo');
       setTimeout(step, Math.round((OPT.hold + 1.6) * 1000));
     })();
   }
-  if (OPT.demo) {
-    // in demo like-urile nu sunt limitate de likeevery
-    OPT.likeEvery = Math.min(OPT.likeEvery, 3);
-    setTimeout(demoLoop, 400);
-  }
+  if (OPT.demo) setTimeout(demoLoop, 400);
 
   window.KipAlerts = {
     options: OPT,

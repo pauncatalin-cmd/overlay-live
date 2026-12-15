@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KIP ZONE — Alerte live</title>
+<link rel="stylesheet" href="alerts.css?v=1">
+</head>
+<body>
+<div class="kz-stage" id="stage" aria-live="polite">
+  <div class="kz-card" id="card" hidden>
+    <div class="kz-accent"></div>
+    <div class="kz-avatar" id="avatar">
+      <span class="kz-initial" id="initial"></span>
+      <img id="avatar-img" alt="">
+      <span class="kz-badge" id="badge"></span>
+    </div>
+    <div class="kz-text">
+      <div class="kz-label" id="label"></div>
+      <div class="kz-name" id="name"></div>
+      <div class="kz-action" id="action"></div>
+    </div>
+    <div class="kz-gift" id="gift" hidden><img id="gift-img" alt=""></div>
+  </div>
+</div>
+<script src="alerts.js?v=1"></script>
+</body>
+</html>

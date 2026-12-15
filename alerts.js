@@ -1,7 +1,9 @@
 /* KIPZONE — alerte live cu sunet (follow, cadouri 1–99 monede, share, like-uri)
  * Sursa de evenimente: TikStage WebSocket, widget „events-feed” (evenimente discrete: gift/follow/share/like).
  * Starea live/offline: TikStage WebSocket, widget „live-banner” (banner:state.liveSec != null => live).
- * Sunete: sintetizate original cu Web Audio API (niciun fisier audio).
+ * Sunete: follow si cadou folosesc assets/sounds/*.mp3 (vol, sound=0).
+ * Daca fisierul nu porneste, sau cu followsound=0 / giftsound=0, raman tonurile Web Audio.
+ * Share si like raman sintetizate.
  */
 (function () {
   'use strict';
@@ -31,6 +33,8 @@
     hold: num('hold', 4, 1.5, 20),               // secunde cat sta alerta pe ecran
     comboWait: num('combowait', 2.5, 0.3, 10),    // secunde de asteptare ca un combo sa se termine
     sound: flag('sound', true),
+    followSound: flag('followsound', true),
+    giftSound: flag('giftsound', true),
     forceLive: q.get('live') === '1'             // pentru teste: ignora starea offline
   };
   if (q.get('bg') === '1') document.body.classList.add('kz-bg');
@@ -168,10 +172,66 @@
       tone(ac, { f: 1240, f2: 520, at: 0.0, dur: 0.08, gain: 0.12 });
     }
   };
+  var CLIP_URL = {
+    follow: 'assets/sounds/follow.mp3?v=1',
+    gift: 'assets/sounds/gift.mp3?v=1'
+  };
+  var clips = {};
+  function preloadClip(type) {
+    var use = (type === 'follow' && OPT.followSound) || (type === 'gift' && OPT.giftSound);
+    if (!use) return;
+    try {
+      var a = new Audio(CLIP_URL[type]);
+      a.preload = 'auto';
+      var clip = { audio: a, failed: false, token: 0 };
+      a.addEventListener('error', function () {
+        clip.failed = true;
+        note('sound load fail ' + type);
+      });
+      clips[type] = clip;
+      a.load();
+    } catch (e) {
+      clips[type] = { audio: null, failed: true, token: 0 };
+      note('sound load fail ' + type);
+    }
+  }
+  function playClip(type, synth) {
+    var clip = clips[type];
+    if (!clip || clip.failed || !clip.audio) { synth(); return; }
+    var a = clip.audio;
+    var token = (clip.token = (clip.token || 0) + 1);
+    try {
+      a.volume = OPT.vol;
+      try { a.currentTime = 0; } catch (e2) {}
+      var p = a.play();
+      if (p && typeof p.then === 'function') {
+        p.then(function () {
+          if (clip.token === token) note('sound file ' + type);
+        }, function (err) {
+          if (clip.token !== token) return;
+          if (!err || err.name !== 'NotAllowedError') clip.failed = true;
+          note('sound fallback ' + type);
+          synth();
+        });
+      } else note('sound file ' + type);
+    } catch (e) {
+      clip.failed = true;
+      note('sound fallback ' + type);
+      synth();
+    }
+  }
+  preloadClip('follow');
+  preloadClip('gift');
   function playSound(type) {
-    var ac = audio();
-    if (!ac || !SOUNDS[type]) return;
-    try { SOUNDS[type](ac); note('sound ' + type); } catch (e) {}
+    if (!OPT.sound || OPT.vol <= 0 || !SOUNDS[type]) return;
+    function synth() {
+      var ac = audio();
+      if (!ac) return;
+      try { SOUNDS[type](ac); note('sound ' + type); } catch (e) {}
+    }
+    var custom = (type === 'follow' && OPT.followSound) || (type === 'gift' && OPT.giftSound);
+    if (custom) playClip(type, synth);
+    else synth();
   }
 
   /* ---------------- afisare ---------------- */

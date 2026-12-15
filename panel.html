@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Panou de control — KIP ZONE</title>
+<link rel="stylesheet" href="panel.css?v=2">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <p class="brand">KIPZONE<span>.RO</span></p>
+      <h1>Panou de control</h1>
+    </div>
+    <p id="status" class="status" data-state="off" role="status" aria-live="polite"><i></i><span>deconectat</span></p>
+  </header>
+
+  <section class="card" aria-labelledby="conn-title">
+    <h2 id="conn-title">Conexiune OBS</h2>
+    <p class="hint">obs-websocket v5 pe acest calculator. Parola rămâne în browser doar dacă bifezi „ține minte”.</p>
+    <div class="grid-2">
+      <label>Gazdă<input id="host" value="localhost" spellcheck="false" autocomplete="off"></label>
+      <label>Port<input id="port" value="4455" inputmode="numeric" autocomplete="off"></label>
+    </div>
+    <label class="field">Parolă<input id="password" type="password" autocomplete="off" spellcheck="false"></label>
+    <label class="check"><input type="checkbox" id="remember"> ține minte</label>
+    <div class="row">
+      <button type="button" class="primary" id="connect">Conectează</button>
+    </div>
+    <p class="msg" id="conn-msg" role="status"></p>
+  </section>
+
+  <section class="card" aria-labelledby="test-title">
+    <h2 id="test-title">Teste</h2>
+    <div class="grid-2">
+      <label>Nume<input id="nick" value="Maria" maxlength="60" autocomplete="name"></label>
+      <label>URL avatar<input id="avatar" placeholder="https://…" spellcheck="false" autocomplete="off"></label>
+      <label>Nume cadou<input id="gift" value="Rose" maxlength="60" autocomplete="off"></label>
+      <label>Monede<input id="coins" type="number" min="0" max="1000000" step="1" value="5"></label>
+    </div>
+    <h3>Alerte</h3>
+    <div class="grid-2">
+      <button type="button" data-test="follow">Follow</button>
+      <button type="button" data-test="share">Share</button>
+      <button type="button" data-test="like">Like-uri (500 total)</button>
+      <button type="button" data-test="gift">Cadou mic (1-99)</button>
+    </div>
+    <h3>Bară</h3>
+    <div class="grid-2">
+      <button type="button" data-test="welcome">Bun venit</button>
+      <button type="button" data-test="thanks">Mulțumire cadou</button>
+    </div>
+    <p class="hint">„Bun venit, X!” pe bară, și slide-ul de mulțumire cu avatar. Testele merg și în previzualizare, fără OBS.</p>
+    <p class="msg" id="test-msg" role="status"></p>
+  </section>
+
+  <section class="card" aria-labelledby="pv-title">
+    <h2 id="pv-title">Previzualizare</h2>
+    <label class="check"><input type="checkbox" id="preview-sound"> Sunet în previzualizare</label>
+    <p class="hint">Oprit implicit. Într-un browser obișnuit, un click pe previzualizarea alertelor pornește sunetul.</p>
+    <h3>Alerte</h3>
+    <div class="pv" id="pv-alerts">
+      <iframe id="frame-alerts" title="Previzualizare alerte" src="alerts.html?bg=1&amp;sound=0"></iframe>
+    </div>
+    <h3>Bară live</h3>
+    <div class="pv" id="pv-overlay">
+      <iframe id="frame-overlay" title="Previzualizare bară" src="index.html"></iframe>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="alerts-set-title">
+    <h2 id="alerts-set-title">Setări alerte</h2>
+    <p class="hint">Sursa OBS „Web - Alerte KipZone”. Parametrii care nu sunt în formular rămân în URL.</p>
+    <div class="checks">
+      <label class="check"><input type="checkbox" id="opt-follow" checked> Follow</label>
+      <label class="check"><input type="checkbox" id="opt-gift" checked> Cadou</label>
+      <label class="check"><input type="checkbox" id="opt-like" checked> Like-uri</label>
+      <label class="check"><input type="checkbox" id="opt-share" checked> Share</label>
+      <label class="check"><input type="checkbox" id="opt-sound" checked> Sunet</label>
+      <label class="check"><input type="checkbox" id="opt-followsound" checked> Sunet follow (MP3)</label>
+      <label class="check"><input type="checkbox" id="opt-giftsound" checked> Sunet cadou (MP3)</label>
+      <label class="check"><input type="checkbox" id="opt-demo"> Demo</label>
+    </div>
+    <label class="field">Volum <b id="vol-out">70%</b>
+      <input id="opt-vol" type="range" min="0" max="1" step="0.05" value="0.7">
+    </label>
+    <div class="grid-2">
+      <label>Minim cadou<input id="opt-giftmin" type="number" min="0" max="1000000" step="1" value="1"></label>
+      <label>Maxim cadou<input id="opt-giftmax" type="number" min="0" max="1000000" step="1" value="99"></label>
+      <label>Pas like-uri<input id="opt-likestep" type="number" min="1" max="1000000" step="1" value="500"></label>
+      <label>Durată (sec)<input id="opt-hold" type="number" min="1.5" max="20" step="0.5" value="4"></label>
+      <label>Așteptare combo (sec)<input id="opt-combowait" type="number" min="0.3" max="10" step="0.1" value="2.5"></label>
+    </div>
+    <div class="row">
+      <button type="button" class="primary" id="apply-alerts" disabled>Aplică în OBS</button>
+      <button type="button" id="refresh-alerts" disabled>Reîmprospătează</button>
+    </div>
+    <p class="msg" id="alerts-msg" role="status"></p>
+  </section>
+
+  <section class="card" aria-labelledby="overlay-set-title">
+    <h2 id="overlay-set-title">Setări bară</h2>
+    <p class="hint">Sursa OBS „Web - Overlay”. Bara citește <code>tsdemo</code>; ceilalți parametri rămân.</p>
+    <label class="check"><input type="checkbox" id="opt-tsdemo"> Date demo (tsdemo)</label>
+    <div class="row">
+      <button type="button" class="primary" id="apply-overlay" disabled>Aplică în OBS</button>
+      <button type="button" id="refresh-overlay" disabled>Reîmprospătează</button>
+    </div>
+    <p class="msg" id="overlay-msg" role="status"></p>
+  </section>
+</div>
+<script src="panel.js?v=2"></script>
+</body>
+</html>

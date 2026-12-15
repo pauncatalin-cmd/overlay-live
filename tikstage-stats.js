@@ -462,5 +462,78 @@
     } catch (e) {}
   }, 500);
 
+  /* Teste din panou: „Bun venit” sau mulțumirea cu avatar, chiar dacă live-ul e oprit.
+     Evenimentele marcate for:'alerts' rămân doar la pagina de alerte. */
+  var testSlideTimer = null;
+  function testDetail(detail) {
+    if (typeof detail === 'string') {
+      try { detail = JSON.parse(detail); } catch (e) { return null; }
+    }
+    if (!detail || typeof detail !== 'object') return null;
+    if (!detail.type && detail.event_data && typeof detail.event_data === 'object') detail = detail.event_data;
+    return detail;
+  }
+  function testName(d) {
+    var name = str(String(d.nickname || d.name || d.username || '')).replace(/^@+/, '');
+    return name || 'Cineva';
+  }
+  function testAvatar(u) {
+    if (typeof u !== 'string' || !u) return '';
+    var safe = avatarUrl(u);
+    if (safe) return safe;
+    if (/^assets\/[A-Za-z0-9._\-]+\.(svg|png|jpe?g|webp|gif)$/.test(u)) return u;
+    return '';
+  }
+  function ensureOfflineState() {
+    if (st) return;
+    st = {
+      viewers: 0, likes: 0, diamonds: 0, follows: 0, gifts: 0, liveSec: null,
+      top: [], likers: [], combos: [], supp: [], follow: null, gift: null, goalN: [null, null]
+    };
+  }
+  function showTestSlide(kind) {
+    clearTimeout(testSlideTimer);
+    if (liveNow()) { highlight = kind; return; }
+    highlight = null;
+    base.paused = true;
+    show('s:' + kind, false);
+    promo.classList.add('entering');
+    testSlideTimer = setTimeout(function () {
+      if (liveNow()) return;
+      highlight = null;
+      base.paused = false;
+      shownStat = null;
+      promo.classList.remove('leaving');
+      renderBase(base.current());
+    }, THANKS_HOLD_MS);
+  }
+  function onBarTest(detail) {
+    var d = testDetail(detail);
+    if (!d || d.for === 'alerts') return;
+    var type = String(d.type || '');
+    if (type === 'follow') {
+      ensureOfflineState();
+      st.follow = { name: testName(d) };
+      showTestSlide('follow');
+    } else if (type === 'gift' || type === 'combo' || type === 'thanks') {
+      var rawDia = typeof d.diamonds === 'number' ? d.diamonds : Number(d.diamonds);
+      var diamonds = num(rawDia);
+      thanks = {
+        name: testName(d),
+        avatar: testAvatar(d.avatar),
+        gift: str(String(d.giftName || d.gift || '')),
+        diamonds: diamonds == null ? 0 : diamonds
+      };
+      showTestSlide('thanks');
+    }
+  }
+  window.addEventListener('kipzone-test', function (e) { try { onBarTest(e.detail); } catch (err) {} });
+  window.addEventListener('message', function (e) {
+    if (e.origin !== location.origin) return;
+    var msg = e.data;
+    if (!msg || typeof msg !== 'object' || msg.type !== 'kipzone-test') return;
+    try { onBarTest(msg.detail); } catch (err) {}
+  });
+
   window.KipTikStage = { state: function () { return st; }, live: liveNow, active: function () { return active; } };
 })();

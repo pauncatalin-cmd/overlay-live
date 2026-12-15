@@ -322,16 +322,16 @@
     return '';
   }
 
-  function onFollow(d) {
+  function onFollow(d, src) {
     var name = cleanName(pick(d, ['nickname', 'name', 'username']));
     var others = Math.max(0, Math.round(Number(d.others) || 0));
-    if (dup('f|' + name, 15000)) return;
+    if (src !== 'test' && dup('f|' + name, 15000)) return;
     enqueue({ type: 'follow', name: name, others: others, avatar: pick(d, ['avatar', 'profilePictureUrl', 'avatarUrl']),
       action: [others > 0 ? { t: 'te urmăresc acum!' } : { t: 'te urmărește acum!' }] });
   }
-  function onShare(d) {
+  function onShare(d, src) {
     var name = cleanName(pick(d, ['nickname', 'name', 'username']));
-    if (dup('s|' + name, 20000)) return;
+    if (src !== 'test' && dup('s|' + name, 20000)) return;
     enqueue({ type: 'share', name: name, avatar: pick(d, ['avatar', 'profilePictureUrl', 'avatarUrl']),
       action: [{ t: 'a dat share!' }] });
   }
@@ -361,10 +361,16 @@
       if (queue[i].type === 'like') queue.splice(i, 1);
     }
   }
-  function onLike(d) {
+  function onLike(d, src) {
     var name = cleanName(pick(d, ['nickname', 'name', 'username']));
     var n = Math.max(0, Math.round(Number(pick(d, ['likeCount', 'count'])) || 0));
     if (n <= 0) return;
+    var avatar = pick(d, ['avatar', 'profilePictureUrl', 'avatarUrl']);
+    // Testul din panou arată direct „X a dat N de like-uri în total”, fără acumulare.
+    if (src === 'test') {
+      enqueue({ type: 'like', name: name, likeKey: 'test:' + Date.now() + ':' + Math.random(), avatar: avatar, milestone: n, action: likeAction(n) });
+      return;
+    }
     var key = likeKey(d, name);
     var prev = likeTotals[key] || 0;
     var total = prev + n;
@@ -372,7 +378,6 @@
     var step = OPT.likeStep;
     var milestone = Math.floor(total / step) * step;
     if (milestone <= prev) return;
-    var avatar = pick(d, ['avatar', 'profilePictureUrl', 'avatarUrl']);
     var action = likeAction(milestone);
     for (var i = 0; i < queue.length; i++) {
       if (queue[i].type === 'like' && queue[i].likeKey === key) {
@@ -411,14 +416,16 @@
     if (v != null) c.value = Math.max(c.value || 0, v);
     c.avatar = pick(d, ['avatar', 'profilePictureUrl', 'avatarUrl']) || c.avatar;
     c.giftImage = pick(d, ['giftImageUrl', 'giftImage', 'giftPictureUrl']) || c.giftImage;
+    c.test = src === 'test';
     clearTimeout(c.timer);
-    c.timer = setTimeout(function () { delete combos[key]; finishGift(c); }, Math.round(OPT.comboWait * 1000));
+    var wait = c.test ? 0 : Math.round(OPT.comboWait * 1000);
+    c.timer = setTimeout(function () { delete combos[key]; finishGift(c); }, wait);
   }
   function finishGift(c) {
     var v = c.value;
     if (v == null) { note('gift fara valoare, sarit: ' + c.name + ' ' + c.gift); return; }
     if (v < OPT.giftMin || v > OPT.giftMax) { note('gift in afara intervalului (' + v + '): ' + c.name); return; }
-    if (dup('g|' + c.name + '|' + c.gift + '|' + c.count, 8000)) return;
+    if (!c.test && dup('g|' + c.name + '|' + c.gift + '|' + c.count, 8000)) return;
     var g = giftName(c.gift);
     enqueue({ type: 'gift', name: c.name, avatar: c.avatar, giftImage: c.giftImage, coins: v,
       action: [{ t: 'a trimis ' }, { t: (c.count > 1 ? fmt(c.count) + '× ' : '') + g, b: true }] });
@@ -426,11 +433,13 @@
 
   function handleEvent(d, src) {
     if (!d || typeof d !== 'object') return;
-    if (!OPT.demo && !isLive && !OPT.forceLive) { note('offline, ignorat ' + d.type); return; }
+    if (src === 'test' && d.for === 'bar') return;
+    // Testele din panou trec și când live-ul e oprit. Restul păstrează verificarea de offline.
+    if (src !== 'test' && !OPT.demo && !isLive && !OPT.forceLive) { note('offline, ignorat ' + d.type); return; }
     var t = String(d.type || '');
-    if (t === 'follow') onFollow(d);
-    else if (t === 'share') onShare(d);
-    else if (t === 'like') onLike(d);
+    if (t === 'follow') onFollow(d, src);
+    else if (t === 'share') onShare(d, src);
+    else if (t === 'like') onLike(d, src);
     else if (t === 'gift' || t === 'combo') onGift(d, src);
   }
 
@@ -497,6 +506,36 @@
     })();
   }
   if (OPT.demo) setTimeout(demoLoop, 400);
+
+  function normalizeTest(detail) {
+    if (typeof detail === 'string') {
+      try { detail = JSON.parse(detail); } catch (e) { return null; }
+    }
+    if (!detail || typeof detail !== 'object') return null;
+    if (!detail.type && detail.event_data && typeof detail.event_data === 'object') detail = detail.event_data;
+    return detail;
+  }
+  function applyPreviewSound(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    if (typeof msg.sound === 'boolean') OPT.sound = msg.sound;
+    if (typeof msg.vol === 'number' && isFinite(msg.vol)) OPT.vol = Math.min(1, Math.max(0, msg.vol));
+    try { if (master) master.gain.value = OPT.sound ? OPT.vol : 0; } catch (e) {}
+    if (OPT.sound && OPT.vol > 0) audio();
+  }
+  // Panou: eveniment OBS (CustomEvent) sau postMessage din previzualizare, aceeași origine.
+  window.addEventListener('kipzone-test', function (e) {
+    var d = normalizeTest(e.detail);
+    if (d) handleEvent(d, 'test');
+  });
+  window.addEventListener('message', function (e) {
+    if (e.origin !== location.origin) return;
+    var msg = e.data;
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'kipzone-test') {
+      var d = normalizeTest(msg.detail);
+      if (d) handleEvent(d, 'test');
+    } else if (msg.type === 'kipzone-sound') applyPreviewSound(msg);
+  });
 
   window.KipAlerts = {
     options: OPT,

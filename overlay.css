@@ -162,3 +162,16 @@
 .ts-fill{height:100%;background:linear-gradient(90deg,#ffd34f,#ffe79a);border-radius:4px;box-shadow:0 0 8px #ffd34f88;transition:width .6s ease}
 .ts-demo-tag{position:absolute;top:calc(var(--band-top) - 24px);right:28px;font:700 11px/1 Barlow,Arial,sans-serif;letter-spacing:2px;color:#080a0b;background:#ffd34f;padding:4px 8px;border-radius:3px;z-index:5}
 @media(prefers-reduced-motion:reduce){.promo.is-ts.entering .ts-slide{animation:none}}
+
+/* Avatar cu inițiale dedesubt (fallback dacă poza lipsește sau nu se încarcă). */
+.ts-ava{position:relative;flex:0 0 44px;width:44px;height:44px;border-radius:50%;border:2px solid #ffd34f;background:#1a1d1f;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.ts-ava .ts-av{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:50%;object-fit:cover;flex:none}
+.ts-ini{font:800 24px/1 'Barlow Condensed',Impact,sans-serif;color:#ffd34f;font-style:normal}
+/* Mulțumire pentru cadou (banner:moment thanks) */
+.ts-thanks .ts-ava{flex-basis:52px;width:52px;height:52px}
+.ts-thanks .ts-ini{font-size:28px}
+.ts-thanks .ts-sentence{align-items:baseline}
+.ts-gift{display:flex;align-items:baseline;gap:12px;flex:0 1 auto;min-width:0;margin-left:16px;padding-left:16px;border-left:1px solid #ffd34f4d}
+.ts-giftname{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+.ts-dia{display:flex;align-items:baseline;gap:5px;flex:0 0 auto;color:#f6f3e9;font-size:26px}
+.ts-gem{font-style:normal;color:#00d9f5;font-size:20px}

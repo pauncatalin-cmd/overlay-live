@@ -13,8 +13,10 @@
     password: 'kipzone.panel.password',
     cid: 'kipzone.panel.cid',
     history: 'kipzone.panel.history',
-    autoclear: 'kipzone.panel.autoclear'
+    autoclear: 'kipzone.panel.autoclear',
+    vertical: 'kipzone.panel.verticalUuids'
   };
+  var DEFAULT_VERTICAL_UUID = 'bbe4f224-396b-4a70-8a2e-9f7bfab6b0a3';
 
   var ALERT_FLAGS = ['follow', 'gift', 'like', 'share', 'sound', 'followsound', 'giftsound'];
   var ALERT_NUMS = [
@@ -631,74 +633,63 @@
     });
   }
 
-  /* ---------- scene: sursa e vizibilă? inclusiv canvas vertical Aitum ---------- */
-  function parseAitumScenes(payload, out, seen) {
-    if (!out) out = [];
-    if (!seen) seen = [];
-    if (!payload || typeof payload !== 'object') return out;
-    if (seen.indexOf(payload) >= 0) return out;
-    seen.push(payload);
-    if (Array.isArray(payload)) {
-      payload.forEach(function (item) { parseAitumScenes(item, out, seen); });
-      return out;
-    }
-    var uuid = payload.sceneUuid || payload.uuid || payload.scene_uuid;
-    if (typeof uuid !== 'string' && typeof payload.id === 'string' && payload.id.indexOf('-') >= 0) uuid = payload.id;
-    var sceneName = payload.sceneName || payload.name || payload.scene_name || '';
-    if (typeof uuid === 'string' && /^[0-9a-fA-F-]{8,}$/.test(uuid)) {
-      if (!out.some(function (s) { return s.sceneUuid === uuid; })) {
-        out.push({ sceneUuid: uuid, sceneName: typeof sceneName === 'string' ? sceneName : '' });
-      }
-    }
-    Object.keys(payload).forEach(function (key) {
-      if (payload[key] && typeof payload[key] === 'object') parseAitumScenes(payload[key], out, seen);
+  /* ---------- scene: orizontale din GetSceneList, verticale doar după UUID ----------
+     get_scenes de la Aitum întoarce doar nume. „Scena Principala” există și orizontal,
+     iar GetSceneItemList după nume întoarce scena orizontală. Verticala se cere cu sceneUuid. */
+  function parseUuidList(raw) {
+    var out = [];
+    String(raw == null ? '' : raw).split(/[\s,;]+/).forEach(function (part) {
+      var id = part.trim().toLowerCase();
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id) && out.indexOf(id) < 0) out.push(id);
     });
     return out;
   }
-  function dedupeScenes(list) {
-    var out = [];
-    list.forEach(function (scene) {
-      if (!scene || (!scene.sceneUuid && !scene.sceneName)) return;
-      var dup = out.some(function (x) {
-        return (scene.sceneUuid && x.sceneUuid === scene.sceneUuid) ||
-          (!scene.sceneUuid && x.sceneName === scene.sceneName);
-      });
-      if (!dup) out.push(scene);
+  function verticalSceneEntries() {
+    return parseUuidList($('vert-uuids').value).map(function (id) {
+      return { sceneUuid: id, sceneName: '', vertical: true };
     });
-    return out;
+  }
+  function sceneQuery(scene, extra) {
+    var req = {};
+    if (extra) Object.keys(extra).forEach(function (key) { req[key] = extra[key]; });
+    if (!scene) return req;
+    if (scene.vertical) {
+      if (scene.sceneUuid) req.sceneUuid = scene.sceneUuid;
+      return req;
+    }
+    if (scene.sceneUuid) req.sceneUuid = scene.sceneUuid;
+    if (scene.sceneName) req.sceneName = scene.sceneName;
+    return req;
+  }
+  function sceneLabel(scene) {
+    if (scene.sceneName) return scene.sceneName;
+    if (scene.sceneUuid) return scene.sceneUuid;
+    return 'verticală';
   }
   function gatherScenes() {
     return obsRequest('GetSceneList').then(function (data) {
       var scenes = [];
       (data.scenes || []).forEach(function (s) {
         if (!s) return;
-        scenes.push({ sceneName: s.sceneName || '', sceneUuid: s.sceneUuid || '' });
+        scenes.push({ sceneName: s.sceneName || '', sceneUuid: s.sceneUuid || '', vertical: false });
       });
-      return obsRequest('CallVendorRequest', {
-        vendorName: 'aitum-vertical-canvas',
-        requestType: 'get_scenes',
-        requestData: {}
-      }).then(function (vendor) {
-        parseAitumScenes(vendor, scenes);
-        return dedupeScenes(scenes);
-      }, function () {
-        return dedupeScenes(scenes);
+      verticalSceneEntries().forEach(function (scene) {
+        if (!scenes.some(function (existing) { return existing.sceneUuid && existing.sceneUuid === scene.sceneUuid; })) scenes.push(scene);
       });
+      return scenes;
     });
   }
   function listItems(scene) {
-    var req = {};
-    if (scene.sceneUuid) req.sceneUuid = scene.sceneUuid;
-    if (scene.sceneName) req.sceneName = scene.sceneName;
+    var req = sceneQuery(scene);
+    if (!req.sceneUuid && !req.sceneName) return Promise.resolve([]);
     return obsRequest('GetSceneItemList', req).then(function (data) {
       return data.sceneItems || [];
     });
   }
   function listGroup(scene, item) {
-    var req = { groupName: item.sourceName || '' };
-    if (!req.groupName) return Promise.resolve([]);
-    if (scene.sceneUuid) req.sceneUuid = scene.sceneUuid;
-    if (scene.sceneName) req.sceneName = scene.sceneName;
+    var groupName = item.sourceName || '';
+    if (!groupName) return Promise.resolve([]);
+    var req = sceneQuery(scene, { groupName: groupName });
     return obsRequest('GetGroupSceneItemList', req).then(function (data) {
       return data.sceneItems || [];
     }).catch(function () { return []; });
@@ -709,7 +700,7 @@
       var name = item.sourceName || item.inputName || '';
       if (name === ALERTS_INPUT || name === OVERLAY_INPUT) {
         if (!hits[name]) hits[name] = [];
-        hits[name].push({ enabled: item.sceneItemEnabled !== false, scene: scene.sceneName || 'canvas vertical' });
+        hits[name].push({ enabled: item.sceneItemEnabled !== false, scene: sceneLabel(scene) });
       }
       if (item.isGroup && depth < 2) {
         jobs.push(listGroup(scene, item).then(function (children) {
@@ -724,7 +715,13 @@
     [ALERTS_INPUT, OVERLAY_INPUT].forEach(function (name) {
       var list = (hits && hits[name]) || [];
       if (!list.length) problems.push('„' + name + '” nu e în nicio scenă.');
-      else if (!list.some(function (hit) { return hit.enabled; })) problems.push('„' + name + '” e oprită în scenă.');
+      else if (!list.some(function (hit) { return hit.enabled; })) {
+        var where = [];
+        list.forEach(function (hit) {
+          if (hit.scene && where.indexOf(hit.scene) < 0) where.push(hit.scene);
+        });
+        problems.push('„' + name + '” e ascunsă în scena ' + (where.join(', ') || 'verticală') + '.');
+      }
     });
     return { ok: problems.length === 0, hint: problems.join(' ') };
   }
@@ -1349,6 +1346,11 @@
   $('refresh-overlay').addEventListener('click', function () { refreshInput(OVERLAY_INPUT, overlayMsg); });
 
   $('ready').addEventListener('click', goLive);
+  $('vert-uuids').addEventListener('change', function () {
+    var text = parseUuidList($('vert-uuids').value).join(', ');
+    $('vert-uuids').value = text;
+    lsSet(LS.vertical, text);
+  });
   $('ts-cid').addEventListener('change', function () {
     var cid = currentCid();
     $('ts-cid').value = cid;
@@ -1409,6 +1411,8 @@
   var savedCid = lsGet(LS.cid);
   if (savedCid) $('ts-cid').value = String(savedCid).replace(/[^0-9]/g, '') || DEFAULT_CID;
   if (lsGet(LS.autoclear) === '0') $('hist-autoclear').checked = false;
+  var savedVertical = lsGet(LS.vertical);
+  if (savedVertical != null) $('vert-uuids').value = savedVertical;
   restoreHistory();
   updateVolLabel();
   syncButtons();
@@ -1422,7 +1426,8 @@
     overlayToUrl: overlayToUrl,
     makeAuth: makeAuth,
     stripTestParams: stripTestParams,
-    parseAitumScenes: parseAitumScenes,
+    parseUuidList: parseUuidList,
+    sceneQuery: sceneQuery,
     judgeVisibility: judgeVisibility,
     replayData: replayData,
     feed: onFeedMessage,

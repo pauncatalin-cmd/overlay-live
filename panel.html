@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Panou de control — KIP ZONE</title>
-<link rel="stylesheet" href="panel.css?v=3">
+<link rel="stylesheet" href="panel.css?v=4">
 </head>
 <body>
 <div class="wrap">
@@ -25,6 +25,12 @@
     <button type="button" class="primary ready-btn" id="ready">Gata de live</button>
     <p class="hint">Oprește demo, reîncarcă sursele din OBS și verifică TikStage.</p>
     <label class="field">CID TikStage<input id="ts-cid" value="146403" inputmode="numeric" autocomplete="off" spellcheck="false"></label>
+    <details class="advanced">
+      <summary>Scene verticale</summary>
+      <label class="field">UUID-uri, separate prin virgulă
+        <input id="vert-uuids" value="bbe4f224-396b-4a70-8a2e-9f7bfab6b0a3" spellcheck="false" autocomplete="off">
+      </label>
+    </details>
     <ul class="ready-list" id="ready-list" hidden>
       <li data-k="obs"><span class="mark">·</span><span class="lab">OBS conectat</span><small class="why"></small></li>
       <li data-k="demo"><span class="mark">·</span><span class="lab">Demo oprit</span><small class="why"></small></li>
@@ -150,6 +156,6 @@
     <p class="msg" id="overlay-msg" role="status"></p>
   </section>
 </div>
-<script src="panel.js?v=3"></script>
+<script src="panel.js?v=4"></script>
 </body>
 </html>

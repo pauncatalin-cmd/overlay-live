@@ -14,5 +14,5 @@ Pagini statice pentru OBS: `index.html` (bara live, sursa „Web - Overlay”) �
 4. La **URL** pune adresa paginii `panel.html`, de exemplu `https://pauncatalin-cmd.github.io/overlay-live/panel.html`.
 5. Apasă **Apply**, apoi închide fereastra. Dock-ul poate fi andocat lângă celelalte panouri. Lățimea de aproximativ 400px este suficientă.
 6. În panou apasă **Conectează**. Numele surselor folosite la setări sunt „Web - Alerte KipZone” și „Web - Overlay”.
-7. **Gata de live** oprește `demo` / `tsdemo`, reîncarcă cele două surse și arată dacă sunt vizibile (inclusiv în canvas-ul vertical Aitum) și dacă TikStage vede live-ul de TikTok.
+7. **Gata de live** oprește `demo` / `tsdemo`, reîncarcă cele două surse și arată dacă sunt vizibile. Scenele orizontale vin din OBS; canvas-ul vertical Aitum se caută după UUID (câmpul „Scene verticale”), nu după nume. Verifică și dacă TikStage vede live-ul de TikTok.
 8. **Istoric live** ține follow, cadouri, like-uri și share-uri în acest browser. „Arată din nou” retrimite evenimentul în OBS și în previzualizare.

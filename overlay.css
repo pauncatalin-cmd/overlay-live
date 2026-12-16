@@ -175,3 +175,44 @@
 .ts-giftname{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
 .ts-dia{display:flex;align-items:baseline;gap:5px;flex:0 0 auto;color:#f6f3e9;font-size:26px}
 .ts-gem{font-style:normal;color:#00d9f5;font-size:20px}
+
+/* 16 dec 2026: texte mai mari în toată bara, poze de profil la top 3 / ultimul cadou / follow, iconiță de diamant, imaginea cadoului. */
+:root{--band-height:100px}
+.band{padding:0 26px;gap:22px}
+.band .brand{font-size:48px}
+.band .brand small{font-size:8px;margin-top:8px}
+.promo small{font-size:13px;margin-bottom:6px}
+.promo strong{font-size:38px}
+.promo.is-thanks strong{font-size:36px}
+.promo.is-account strong{font-size:40px;line-height:46px}
+.promo.is-sponsor small{font-size:12px}
+.promo.is-sponsor strong{font-size:36px}
+.promo img{flex-basis:46px;width:46px;height:46px}
+.promo.is-ts .ts-slide{height:78px}
+.ts-k{font-size:13px;letter-spacing:2.2px;margin:0 0 7px}
+.ts-v{font-size:40px}
+.ts-cell .ts-v{font-size:42px}
+.ts-ava{flex-basis:52px;width:52px;height:52px}
+.ts-ini{font-size:28px}
+.ts-thanks .ts-ava{flex-basis:58px;width:58px;height:58px}
+.ts-thanks .ts-ini{font-size:31px}
+.ts-name{align-items:center;gap:16px}
+.ts-n{font-size:32px}
+.ts-amt{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;color:#ffd34f}
+.ts-gemsvg{display:inline-flex;flex:0 0 auto;width:.82em;height:.82em}
+.ts-gemsvg svg{width:100%;height:100%;display:block}
+.ts-top3{align-items:center;font-size:34px}
+.ts-p{align-items:center;gap:8px;max-width:42%}
+.ts-p+.ts-p{margin-left:14px;padding-left:14px}
+.ts-ava-sm{flex-basis:38px;width:38px;height:38px;border-width:2px}
+.ts-ava-sm .ts-ini{font-size:21px}
+.ts-sentence{align-items:center}
+.ts-cnt{margin-right:8px}
+.ts-gico{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:40px;height:40px;margin:0 8px 0 0;vertical-align:middle}
+.ts-gico svg{width:34px;height:34px;display:block}
+.ts-gico .ts-gimg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;border:0;border-radius:0;flex:none}
+.ts-gico.has-img svg{visibility:hidden}
+.ts-giftname{white-space:nowrap}
+.ts-gift{align-items:center;gap:8px}
+.ts-dia{align-items:center;gap:6px;font-size:30px}
+.ts-goal-n{font-size:31px}

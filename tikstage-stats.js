@@ -3,6 +3,9 @@
 (function () {
   'use strict';
   var WS_URL = 'wss://www.tikstage.com/ws/widget?cid=146403&widget=live-banner';
+  var FEED_URL = 'wss://www.tikstage.com/ws/widget?cid=146403&widget=events-feed';
+  /* last-gifter / last-follower trimit imediat la conectare ultimul cadou / ultimul urmăritor, cu poză (și imaginea cadoului). */
+  var LAST_URLS = ['wss://www.tikstage.com/ws/widget?cid=146403&widget=last-gifter', 'wss://www.tikstage.com/ws/widget?cid=146403&widget=last-follower'];
   var TRANS_MS = 300, STAT_EVERY = 2;
   var THANKS_HOLD_MS = 5000; // mulțumirea rămâne pe bară ~5 s (ca momentS din widgetul TikStage), apoi revine rotația // un slide de statistici la fiecare 2 schimbări
   var DEFAULT_LIKE_GOAL = 50000; // obiectivul de like-uri setat în TikStage (actualizat din widget:settings dacă vine)
@@ -37,6 +40,37 @@
     if (u.indexOf('tiktokcdn') >= 0 || u.indexOf('tiktok.com') >= 0) return 'https://images.weserv.nl/?url=' + encodeURIComponent(u) + '&default=1&maxage=1d';
     return u;
   }
+  /* Poze de profil și imagini de cadou aflate din alte fluxuri TikStage (events-feed) sau din listele cu avatar din banner:state. */
+  var avatarByName = {}, giftImgByName = {}, feedRev = 0;
+  function nameKey(n) {
+    n = String(n || '').replace(/^@+/, '').replace(/\s+/g, ' ').trim();
+    try { n = n.toLocaleLowerCase('ro-RO'); } catch (e) { n = n.toLowerCase(); }
+    return n;
+  }
+  function rememberAvatar(name, url) {
+    var k = nameKey(name), a = avatarUrl(url);
+    if (!k || !a || avatarByName[k] === a) return;
+    avatarByName[k] = a; feedRev++;
+  }
+  function rememberGiftImage(gift, url) {
+    var k = nameKey(gift), a = avatarUrl(url);
+    if (DEMO && typeof url === 'string' && /^[A-Za-z0-9._\-]+\.(png|svg|webp|jpe?g)$/.test(url)) a = url;
+    if (!k || !a || giftImgByName[k] === a) return;
+    giftImgByName[k] = a; feedRev++;
+  }
+  function knownAvatar(name, own) { return own || avatarByName[nameKey(name)] || ''; }
+  function indexPeople(list) {
+    if (!Array.isArray(list)) return;
+    for (var i = 0; i < list.length; i++) if (list[i] && typeof list[i] === 'object') rememberAvatar(list[i].name, list[i].avatar);
+  }
+  function onFeedEvent(d) {
+    if (!d || typeof d !== 'object') return;
+    if (d.event_data && typeof d.event_data === 'object' && !d.type) d = d.event_data;
+    var name = d.nickname || d.name || d.username || '';
+    rememberAvatar(name, d.avatar || d.profilePictureUrl || d.avatarUrl || '');
+    var gift = d.giftName || (typeof d.gift === 'string' ? d.gift : '');
+    if (gift) rememberGiftImage(gift, d.giftImageUrl || d.giftImage || d.giftPictureUrl || '');
+  }
   function initial(name) {
     var ch = Array.from(String(name || '?').trim())[0] || '?';
     try { return ch.toLocaleUpperCase('ro-RO'); } catch (e) { return ch.toUpperCase(); }
@@ -61,6 +95,7 @@
 
   function clean(d) {
     if (!d || typeof d !== 'object') return null;
+    indexPeople(d.top); indexPeople(d.supp); indexPeople(d.likers); indexPeople(d.combos);
     var follow = d.follow && typeof d.follow === 'object' && str(d.follow.name) ? { name: str(d.follow.name) } : null;
     var g = d.gift;
     var gift = g && typeof g === 'object' && str(g.name) && str(g.gift)
@@ -129,11 +164,18 @@
       viewers: 1284 + (t % 40), likes: likes, diamonds: 8750 + t * 3,
       liveSec: 5025 + t,
       top: [{ name: 'Dani', avatar: DEMO_AVATAR, n: 3174 }],
-      supp: [{ name: 'Dani', avatar: DEMO_AVATAR, n: 3174 }, { name: 'Faruk Altunsoy', n: 3074 }, { name: 'Infinity', n: 2000 }],
+      supp: [{ name: 'Dani', avatar: DEMO_AVATAR, n: 3174 }, { name: 'Faruk Altunsoy', avatar: DEMO_AVATAR, n: 3074 }, { name: 'Infinity', n: 2000 }],
       gift: demoGift, follow: demoFollow, goalN: [null, null]
     };
   }
   if (DEMO) {
+    // ca și cum ar fi venit din events-feed: poza celui care a trimis cadoul și imaginea cadoului
+    rememberAvatar('Andrei', DEMO_AVATAR);
+    rememberAvatar('Maria', DEMO_AVATAR);
+    rememberAvatar('Cristian', DEMO_AVATAR);
+    rememberGiftImage('Trandafir', 'hand_heart.png');
+    rememberAvatar('Alexandra', DEMO_AVATAR);
+    rememberGiftImage('Leu', 'Perfume.png');
     applyState(demoState(), true);
     liveAnchor = Date.now() - (5025) * 1000;
     setInterval(function () { try { applyState(demoState(), true); } catch (e) {} }, 1000);
@@ -175,6 +217,36 @@
     scheduleReconnect();
   }
   connect();
+
+  /* events-feed: evenimentele (follow, cadou, like, share) vin cu poza de profil (avatar) și,
+     la cadouri, cu imaginea cadoului (giftImageUrl). banner:state nu le trimite pentru follow / ultimul cadou.
+     last-gifter / last-follower: ultimul cadou (cu poza și imaginea cadoului) și ultimul urmăritor (cu poza), trimise la conectare. */
+  function handleFeedMsg(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    var d = msg.data && typeof msg.data === 'object' ? msg.data : null;
+    if (msg.event === 'event') onFeedEvent(d || msg);
+    else if (msg.event === 'last:update' && d) onFeedEvent(d.last && typeof d.last === 'object' ? d.last : d);
+  }
+  function openFeed(url) {
+    if (DEMO) return;
+    var sock = null, timer = null, backoff = 3000;
+    function schedule(ev) {
+      if (timer) return;
+      if (ev && ev.code === 4003) backoff = Math.max(backoff, 60000);
+      timer = setTimeout(function () { timer = null; open(); }, backoff);
+      backoff = Math.min(backoff * 2, 60000);
+    }
+    function open() {
+      try { sock = new WebSocket(url); } catch (e) { schedule(); return; }
+      sock.onopen = function () { backoff = 3000; };
+      sock.onmessage = function (e) { try { handleFeedMsg(JSON.parse(e.data)); } catch (err) {} };
+      sock.onclose = function (ev) { schedule(ev); };
+      sock.onerror = function () { try { sock.close(); } catch (e) {} };
+    }
+    open();
+  }
+  openFeed(FEED_URL);
+  for (var li = 0; li < LAST_URLS.length; li++) openFeed(LAST_URLS[li]);
 
   /* ---------- slides ---------- */
   function liveNow() { return DEMO || (st && st.liveSec !== null); }
@@ -227,10 +299,34 @@
     if (text != null) e.textContent = text;
     return e;
   }
-  /* Avatar rotund; dacă lipsește sau nu se încarcă, rămân inițialele dedesubt. */
-  function avatar(p, always) {
-    if (!always && !(p && p.avatar)) return null; // top donator fără poză: ca înainte, fără cerc
-    var a = el('span', 'ts-ava');
+  var GEM_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#7fe9ff" d="M6.2 3h11.6l4.2 6.1L12 21.5 1.9 9.1 6.2 3Z"/><path fill="#00c8ea" d="M1.9 9.1H22l-10 12.4L1.9 9.1Z"/><path fill="#d8fbff" d="M6.2 3h11.6l-2.6 6.1H8.8L6.2 3Z"/><path fill="#4fdcf5" d="M8.8 9.1h6.4L12 21.5 8.8 9.1Z"/></svg>';
+  var GIFT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="#ffd34f"><path d="M20 7h-2.2A3 3 0 0 0 12 4.5 3 3 0 0 0 6.2 7H4a1 1 0 0 0-1 1v3h8V8h2v3h8V8a1 1 0 0 0-1-1ZM9 5.5A1.5 1.5 0 0 1 11 7H9a1.5 1.5 0 0 1 0-1.5ZM15 5.5A1.5 1.5 0 1 1 15 7h-2a1.5 1.5 0 0 1 2-1.5ZM3 12v8a1 1 0 0 0 1 1h7v-9Zm10 9h7a1 1 0 0 0 1-1v-8h-8Z"/></svg>';
+  function gem() { var g = el('span', 'ts-gemsvg'); g.innerHTML = GEM_SVG; return g; }
+  function amount(n, cls) {
+    var a = el('span', 'ts-amt' + (cls ? ' ' + cls : ''));
+    a.appendChild(gem());
+    a.appendChild(document.createTextNode(fmt(n)));
+    return a;
+  }
+  /* Imaginea cadoului; dacă lipsește sau nu se încarcă, rămâne iconița generică de cadou. */
+  function giftIcon(giftName) {
+    var w = el('span', 'ts-gico');
+    w.innerHTML = GIFT_SVG;
+    var src = giftImgByName[nameKey(giftName)] || '';
+    if (src) {
+      var im = document.createElement('img');
+      im.className = 'ts-gimg'; im.alt = ''; im.referrerPolicy = 'no-referrer';
+      im.style.visibility = 'hidden';
+      im.onload = function () { im.style.visibility = ''; w.classList.add('has-img'); };
+      im.onerror = function () { im.style.display = 'none'; w.classList.remove('has-img'); };
+      im.src = src;
+      w.appendChild(im);
+    }
+    return w;
+  }
+  /* Avatar rotund cu inel auriu; dacă lipsește sau nu se încarcă, rămâne inițiala în cercul auriu. */
+  function avatar(p, always, cls) {
+    var a = el('span', 'ts-ava' + (cls ? ' ' + cls : ''));
     a.appendChild(el('b', 'ts-ini', initial(p && p.name)));
     if (p && p.avatar) {
       var im = document.createElement('img');
@@ -268,12 +364,12 @@
     } else if (id === 'top') {
       var t = st.top[0] || st.supp[0];
       var l = el('div', 'ts-person');
-      var a = avatar(t); if (a) l.appendChild(a);
+      l.appendChild(avatar({ name: t.name, avatar: knownAvatar(t.name, t.avatar) }, true));
       var txt = el('div', 'ts-txt');
       txt.appendChild(el('small', 'ts-k', st.top.length ? 'Top donator' : 'Top susținător'));
       var nm = el('b', 'ts-v ts-name');
       nm.appendChild(el('span', 'ts-nm', t.name));
-      if (t.n) nm.appendChild(el('span', 'ts-n', fmt(t.n)));
+      if (t.n) { var an = amount(t.n, 'ts-n'); nm.appendChild(an); }
       txt.appendChild(nm);
       l.appendChild(txt);
       box.appendChild(l);
@@ -285,29 +381,39 @@
       list.slice(0, 3).forEach(function (p, i) {
         var s = el('span', 'ts-p');
         s.appendChild(el('i', 'ts-rk', (i + 1) + '.'));
+        s.appendChild(avatar({ name: p.name, avatar: knownAvatar(p.name, p.avatar) }, true, 'ts-ava-sm'));
         s.appendChild(el('span', 'ts-nm', p.name));
         line.appendChild(s);
       });
       w.appendChild(line);
       box.appendChild(w);
     } else if (id === 'gift') {
-      var g = el('div', 'ts-line');
-      g.appendChild(el('small', 'ts-k', 'Ultimul cadou'));
+      var g = el('div', 'ts-person ts-giftrow');
+      g.appendChild(avatar({ name: st.gift.name, avatar: knownAvatar(st.gift.name, '') }, true));
+      var gtx = el('div', 'ts-txt');
+      gtx.appendChild(el('small', 'ts-k', 'Ultimul cadou'));
       var gt = el('b', 'ts-v ts-sentence');
       gt.appendChild(el('span', 'ts-nm', st.gift.name));
       gt.appendChild(document.createTextNode(' a trimis '));
-      gt.appendChild(el('span', 'ts-gold', st.gift.count + '× ' + st.gift.gift));
-      g.appendChild(gt);
+      gt.appendChild(el('span', 'ts-gold ts-cnt', st.gift.count + '×'));
+      gt.appendChild(giftIcon(st.gift.gift));
+      gt.appendChild(el('span', 'ts-gold ts-giftname', st.gift.gift));
+      gtx.appendChild(gt);
+      g.appendChild(gtx);
       box.appendChild(g);
     } else if (id === 'follow') {
-      var f = el('div', 'ts-line');
-      f.appendChild(el('small', 'ts-k', 'Urmăritor nou'));
+      var f = el('div', 'ts-person ts-followrow');
+      f.appendChild(avatar({ name: st.follow.name, avatar: knownAvatar(st.follow.name, '') }, true));
+      var ftx = el('div', 'ts-txt');
+      ftx.appendChild(el('small', 'ts-k', 'Urmăritor nou'));
+      f.appendChild(ftx);
+      var f = ftx;
       var ft = el('b', 'ts-v ts-sentence');
       ft.appendChild(document.createTextNode('Bun venit, '));
       ft.appendChild(el('span', 'ts-nm ts-gold', st.follow.name));
       ft.appendChild(document.createTextNode('!'));
       f.appendChild(ft);
-      box.appendChild(f);
+      box.appendChild(f.parentNode);
     } else if (id === 'thanks' && thanks) {
       var th = el('div', 'ts-person ts-thanks');
       th.appendChild(avatar(thanks, true));
@@ -319,10 +425,10 @@
       ts2.appendChild(document.createTextNode('!'));
       if (thanks.gift || thanks.diamonds) {
         var gd = el('span', 'ts-gift');
-        if (thanks.gift) gd.appendChild(el('span', 'ts-gold ts-giftname', thanks.gift));
+        if (thanks.gift) { gd.appendChild(giftIcon(thanks.gift)); gd.appendChild(el('span', 'ts-gold ts-giftname', thanks.gift)); }
         if (thanks.diamonds) {
           var dm = el('span', 'ts-dia');
-          dm.appendChild(el('i', 'ts-gem', '◆'));
+          dm.appendChild(gem());
           dm.appendChild(document.createTextNode(fmt(thanks.diamonds)));
           gd.appendChild(dm);
         }
@@ -443,8 +549,8 @@
     if (!st) return id;
     try {
       if (id === 'goal') return id + '|' + goalCurrent() + '|' + goalTarget;
-      if (id === 'thanks') return id + '|' + JSON.stringify(thanks);
-      return id + '|' + JSON.stringify([st.viewers, st.likes, st.diamonds, st.top, st.supp, st.gift, st.follow]);
+      if (id === 'thanks') return id + '|' + feedRev + '|' + JSON.stringify(thanks);
+      return id + '|' + feedRev + '|' + JSON.stringify([st.viewers, st.likes, st.diamonds, st.top, st.supp, st.gift, st.follow]);
     } catch (e) { return id; }
   }
   function refreshInPlace() {

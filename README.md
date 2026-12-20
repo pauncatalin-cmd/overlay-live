@@ -6,7 +6,7 @@ Pagini statice pentru OBS: `index.html` (bara live, sursa „Web - Overlay”), 
 
 Sursă Browser OBS, fundal transparent. Pune-o peste cameră, cu marginea de jos pe muchia de sus a barei KipZone. Mărime recomandată: **1080 × 1150**. Like-urile vin din același TikStage `events-feed` ca alertele (`cid=146403`). Fără like-uri rămâne o ninsoare foarte rară (`idle`, `0` o oprește). Grămada crește cu like-urile; la înălțimea maximă (implicit 25% din pagină, `max` în pixeli) se topește în ~1,5 s și pornește din nou.
 
-Parametri: `max`, `density`, `speed`, `wind`, `idle`, `test=1` (rafale simulate), `cid`.
+Parametri: `max`, `density`, `speed`, `wind`, `idle`, `test=1` (rafale simulate), `cid`, `text` (implicit `kipzone.ro` când grămada e aproape plină; `text=0` îl oprește).
 
 Exemplu: `https://pauncatalin-cmd.github.io/overlay-live/snow.html`
 

@@ -177,6 +177,7 @@ button.ready-btn { width: 100%; min-height: 48px; font-size: 16px; }
 }
 #pv-alerts { aspect-ratio: 800 / 300; }
 #pv-overlay { height: 52px; }
+#pv-snow { aspect-ratio: 1080 / 1150; background: #12161a; }
 .pv iframe {
   position: absolute;
   left: 0; top: 0;
@@ -186,6 +187,7 @@ button.ready-btn { width: 100%; min-height: 48px; font-size: 16px; }
 }
 #frame-alerts { width: 800px; height: 300px; }
 #frame-overlay { width: 1080px; height: 1920px; visibility: hidden; }
+#frame-snow { width: 1080px; height: 1150px; }
 #pv-overlay.ready #frame-overlay { visibility: visible; }
 
 @media (max-width: 520px) {

@@ -135,6 +135,7 @@
   var previewSound = $('preview-sound');
   var frameAlerts = $('frame-alerts');
   var frameOverlay = $('frame-overlay');
+  var frameSnow = $('frame-snow');
 
   var ws = null;
   var authed = false;
@@ -149,7 +150,9 @@
   var overlayRaw = '';
   var alertsReady = false;
   var overlayReady = false;
+  var snowReady = false;
   var previewQueue = [];
+  var snowQueue = [];
   var overlayMetrics = null;
 
   function setMsg(el, text, kind) {
@@ -477,12 +480,26 @@
     return location.origin && location.origin !== 'null' ? location.origin : '*';
   }
   function flushPreview() {
+    if (!previewQueue.length) return;
     if (!alertsReady || !overlayReady) return;
     var origin = postOrigin();
     while (previewQueue.length) {
       var data = previewQueue.shift();
       try { frameAlerts.contentWindow.postMessage({ type: 'kipzone-test', detail: data }, origin); } catch (e) {}
       try { frameOverlay.contentWindow.postMessage({ type: 'kipzone-test', detail: data }, origin); } catch (e) {}
+      if (frameSnow) {
+        if (snowReady) {
+          try { frameSnow.contentWindow.postMessage({ type: 'kipzone-test', detail: data }, origin); } catch (e) {}
+        } else snowQueue.push(data);
+      }
+    }
+  }
+  function flushSnow() {
+    if (!snowReady || !frameSnow) return;
+    var origin = postOrigin();
+    while (snowQueue.length) {
+      var data = snowQueue.shift();
+      try { frameSnow.contentWindow.postMessage({ type: 'kipzone-test', detail: data }, origin); } catch (e) {}
     }
   }
   function sendPreviewSound() {
@@ -532,6 +549,8 @@
       emit(payload({ type: 'gift', for: 'bar', userId: 'panel-bar', gift: true, diamonds: p.coins }), 'Mulțumire cadou');
     } else if (kind === 'top') {
       emit({ type: 'top', for: 'top' }, 'Top rotativ');
+    } else if (kind === 'snow') {
+      emit(payload({ type: 'like', for: 'snow', userId: 'panel-snow', likeCount: 36 }), 'Ninsoare like-uri');
     }
   }
 
@@ -540,6 +559,13 @@
     var s = box.clientWidth / 800;
     if (!isFinite(s) || s <= 0) return;
     frameAlerts.style.transform = 'scale(' + s + ')';
+  }
+  function layoutSnow() {
+    var box = $('pv-snow');
+    if (!box || !frameSnow) return;
+    var s = box.clientWidth / 1080;
+    if (!isFinite(s) || s <= 0) return;
+    frameSnow.style.transform = 'scale(' + s + ')';
   }
   function layoutOverlay() {
     var box = $('pv-overlay');
@@ -1396,7 +1422,15 @@
     measureOverlay();
     flushPreview();
   });
-  window.addEventListener('resize', function () { layoutAlerts(); layoutOverlay(); });
+  if (frameSnow) {
+    whenFrameReady(frameSnow, function () {
+      snowReady = true;
+      layoutSnow();
+      flushPreview();
+      flushSnow();
+    });
+  }
+  window.addEventListener('resize', function () { layoutAlerts(); layoutOverlay(); layoutSnow(); });
   if (window.ResizeObserver) {
     var lastW = 0;
     var ro = new ResizeObserver(function () {
@@ -1405,6 +1439,7 @@
       lastW = w;
       layoutAlerts();
       layoutOverlay();
+      layoutSnow();
     });
     ro.observe($('pv-alerts'));
   }
@@ -1419,6 +1454,7 @@
   updateVolLabel();
   syncButtons();
   layoutAlerts();
+  layoutSnow();
   startTikStage();
 
   window.KipPanel = {

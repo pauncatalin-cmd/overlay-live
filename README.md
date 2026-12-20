@@ -1,6 +1,14 @@
 # Overlay live KIP ZONE
 
-Pagini statice pentru OBS: `index.html` (bara live, sursa „Web - Overlay”), `alerts.html` (alerte cu sunet, sursa „Web - Alerte KipZone”) și `getting-over-it.html` (lista de cadouri Troll Zone pentru Getting Over It).
+Pagini statice pentru OBS: `index.html` (bara live, sursa „Web - Overlay”), `alerts.html` (alerte cu sunet, sursa „Web - Alerte KipZone”), `getting-over-it.html` (lista de cadouri Troll Zone pentru Getting Over It) și `snow.html` (ninsoare transparentă peste cameră, pornită de like-urile TikTok).
+
+## Ninsoare (`snow.html`)
+
+Sursă Browser OBS, fundal transparent. Pune-o peste cameră, cu marginea de jos pe muchia de sus a barei KipZone. Mărime recomandată: **1080 × 1150**. Like-urile vin din același TikStage `events-feed` ca alertele (`cid=146403`). Fără like-uri rămâne o ninsoare foarte rară (`idle`, `0` o oprește). Grămada crește cu like-urile; la înălțimea maximă (implicit 25% din pagină, `max` în pixeli) se topește în ~1,5 s și pornește din nou.
+
+Parametri: `max`, `density`, `speed`, `wind`, `idle`, `test=1` (rafale simulate), `cid`.
+
+Exemplu: `https://pauncatalin-cmd.github.io/overlay-live/snow.html`
 
 ## Panou de control în OBS
 

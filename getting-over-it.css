@@ -1,0 +1,290 @@
+@font-face {
+  font-family: 'Barlow';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(assets/font-2.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'Barlow';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(assets/font-3.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'Barlow';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url(assets/font-4.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: italic;
+  font-weight: 800;
+  font-display: swap;
+  src: url(assets/font-5.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: italic;
+  font-weight: 900;
+  font-display: swap;
+  src: url(assets/font-6.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url(assets/font-8.ttf) format('truetype');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url(assets/font-9.ttf) format('truetype');
+}
+
+:root {
+  --bg: #0b0b0b;
+  --gold: #ffd34f;
+  --gold-soft: #f5c542;
+  --text: #f6f3e9;
+  --muted: #a6a8a6;
+  --reset: #ff4d4d;
+  --card-w: 420px;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  font-family: Barlow, Arial, sans-serif;
+  color: var(--text);
+}
+
+.fit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card {
+  width: var(--card-w);
+  padding: 16px 16px 14px;
+  background: linear-gradient(180deg, #121212e8 0%, #0b0b0be6 100%);
+  border: 1.5px solid #ffd34f99;
+  border-radius: 18px;
+  box-shadow:
+    0 10px 28px #000000a6,
+    0 0 22px #ffd34f33,
+    inset 0 0 0 1px #ffffff0d;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 4px 12px;
+  border-bottom: 1px solid #ffd34f40;
+  margin-bottom: 10px;
+}
+
+.logo {
+  flex: 0 0 64px;
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 8px #ffd34f44);
+}
+
+.kicker {
+  margin: 0 0 2px;
+  font: 800 italic 13px/1 'Barlow Condensed', Impact, sans-serif;
+  letter-spacing: 1.4px;
+  color: var(--text);
+}
+.kicker span { color: var(--gold); }
+
+h1 {
+  margin: 0;
+  font: 900 italic 34px/.9 'Barlow Condensed', Impact, sans-serif;
+  letter-spacing: .6px;
+  color: var(--gold);
+  text-shadow: 0 0 14px #ffd34f55;
+}
+
+.sub {
+  margin: 6px 0 0;
+  font: 600 12.5px/1.25 Barlow, Arial, sans-serif;
+  color: var(--muted);
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 156px 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  min-height: 52px;
+  padding: 6px 10px 6px 8px;
+  border-radius: 12px;
+  border: 1px solid #ffffff10;
+  background: #ffffff06;
+  overflow: hidden;
+}
+
+.row::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 30%, #ffe79a33 50%, transparent 70%);
+  transform: translateX(-120%);
+  pointer-events: none;
+}
+
+.gift {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ico {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ico img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  image-rendering: auto;
+}
+.ico.follow { color: var(--gold); }
+
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.meta strong {
+  font: 800 16px/1.05 'Barlow Condensed', Impact, sans-serif;
+  letter-spacing: .3px;
+  color: var(--text);
+}
+
+.coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 800 18px/1 'Barlow Condensed', Impact, sans-serif;
+  color: var(--gold);
+}
+.coin {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe79a, #f5c542 55%, #c99212);
+  box-shadow: 0 0 6px #ffd34f88, inset 0 0 0 1px #fff3c266;
+}
+
+.arrow {
+  font: 800 18px/1 'Barlow Condensed', Impact, sans-serif;
+  color: var(--gold);
+  text-align: center;
+  opacity: .9;
+}
+
+.effect {
+  font: 800 17px/1.1 'Barlow Condensed', Impact, sans-serif;
+  letter-spacing: .2px;
+  color: var(--text);
+  text-align: right;
+}
+
+.row-reset {
+  min-height: 58px;
+  border-color: #ff4d4d88;
+  background: linear-gradient(90deg, #ff4d4d18, #ffd34f14 70%, #ff4d4d12);
+  box-shadow: 0 0 14px #ff4d4d33, inset 0 0 0 1px #ffd34f33;
+}
+.row-reset .effect {
+  color: #ffd34f;
+  font-size: 20px;
+  letter-spacing: .8px;
+  text-shadow: 0 0 10px #ff4d4d66;
+}
+.row-reset .arrow { color: #ff6b6b; }
+.row-reset .coins { color: #ffd34f; }
+
+/* Buclă lentă: fiecare rând se evidențiază pe rând. */
+.row { animation: rowGlow 12.5s ease-in-out infinite; }
+.row:nth-child(1) { animation-delay: 0s; }
+.row:nth-child(2) { animation-delay: 2.5s; }
+.row:nth-child(3) { animation-delay: 5s; }
+.row:nth-child(4) { animation-delay: 7.5s; }
+.row:nth-child(5) { animation-delay: 10s; }
+.row::after { animation: rowShine 12.5s ease-in-out infinite; }
+.row:nth-child(1)::after { animation-delay: 0s; }
+.row:nth-child(2)::after { animation-delay: 2.5s; }
+.row:nth-child(3)::after { animation-delay: 5s; }
+.row:nth-child(4)::after { animation-delay: 7.5s; }
+.row:nth-child(5)::after { animation-delay: 10s; }
+
+@keyframes rowGlow {
+  0%, 16%, 100% {
+    border-color: #ffffff10;
+    background-color: #ffffff06;
+    box-shadow: none;
+  }
+  5%, 12% {
+    border-color: #ffd34f88;
+    background-color: #ffd34f18;
+    box-shadow: 0 0 12px #ffd34f33;
+  }
+}
+@keyframes rowShine {
+  0%, 4% { transform: translateX(-120%); }
+  14% { transform: translateX(120%); }
+  100% { transform: translateX(120%); }
+}
+
+.row-reset { animation-name: resetGlow; }
+@keyframes resetGlow {
+  0%, 16%, 100% {
+    border-color: #ff4d4d88;
+    box-shadow: 0 0 14px #ff4d4d33, inset 0 0 0 1px #ffd34f33;
+  }
+  5%, 12% {
+    border-color: #ffd34f;
+    box-shadow: 0 0 18px #ffd34f55, 0 0 16px #ff4d4d44;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row, .row::after { animation: none !important; }
+}

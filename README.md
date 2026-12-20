@@ -1,6 +1,6 @@
 # Overlay live KIP ZONE
 
-Pagini statice pentru OBS: `index.html` (bara live, sursa „Web - Overlay”) și `alerts.html` (alerte cu sunet, sursa „Web - Alerte KipZone”).
+Pagini statice pentru OBS: `index.html` (bara live, sursa „Web - Overlay”), `alerts.html` (alerte cu sunet, sursa „Web - Alerte KipZone”) și `getting-over-it.html` (lista de cadouri Troll Zone pentru Getting Over It).
 
 ## Panou de control în OBS
 

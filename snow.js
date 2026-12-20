@@ -1,5 +1,5 @@
 /* Ninsoare OBS: fulgi din like-urile TikTok (TikStage events-feed),
-   grămadă pe marginea de jos. Fără text pe imagine. */
+   grămadă pe marginea de jos. Când e aproape plină, kipzone.ro apare săpat în zăpadă. */
 (function () {
   'use strict';
 
@@ -18,7 +18,8 @@
     wind: num('wind', 0.35, -3, 3),
     idle: num('idle', 1, 0, 8),
     test: q.get('test') === '1',
-    live: q.get('live') === '1'
+    live: q.get('live') === '1',
+    text: q.get('text') === '0' ? '' : String(q.get('text') || 'kipzone.ro').slice(0, 24)
   };
 
   var canvas = document.getElementById('c');
@@ -562,6 +563,73 @@
     pileDirty = false;
   }
 
+  /* text apăsat în zăpadă când grămada e aproape plină */
+  var textCv = document.createElement('canvas');
+  var textCtx = textCv.getContext('2d');
+  function drawSnowText() {
+    if (!OPT.text || !pileCv.height || !cols) return;
+    var a0 = Math.floor(cols * 0.2), a1 = Math.ceil(cols * 0.8), sum = 0, mn = 1e9, peak = 0;
+    var i, sample = [];
+    for (i = 0; i < cols; i++) if (height[i] > peak) peak = height[i];
+    for (i = a0; i < a1; i++) {
+      sum += height[i];
+      if (height[i] < mn) mn = height[i];
+      sample.push(height[i]);
+    }
+    sample.sort(function (a, b) { return a - b; });
+    /* o groapă într-o coloană nu trebuie să ascundă textul */
+    var low = sample[Math.floor(sample.length * 0.12)] || mn;
+    var avg = sum / Math.max(1, a1 - a0);
+    /* resetarea pornește de la coloana cea mai înaltă, care poate atinge max cât centrul e încă jos */
+    var fill = peak / Math.max(1, maxH);
+    var alpha = clamp((fill - 0.70) / 0.18, 0, 1);
+    alpha *= clamp((avg / Math.max(1, maxH) - 0.16) / 0.12, 0, 1);
+    alpha *= clamp((low - 12) / 16, 0, 1);
+    if (alpha <= 0.01) return;
+    var fs = Math.min(low * 0.58, avg * 0.46, maxH * 0.26, W / (OPT.text.length * 0.62));
+    if (fs < 12) return;
+    var band = pileCv.height;
+    if (textCv.width !== W || textCv.height !== band) { textCv.width = W; textCv.height = band; }
+    var c = textCtx;
+    c.clearRect(0, 0, W, band);
+    var cy = band - Math.min(avg, low + 8) * 0.48;
+    c.font = '800 ' + fs.toFixed(1) + 'px "Segoe UI", "Arial Rounded MT Bold", Arial, sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    try { c.letterSpacing = (fs * 0.04).toFixed(1) + 'px'; } catch (e) {}
+    var x = W / 2, o = Math.max(1, fs * 0.035);
+    /* margine luminoasă jos-dreapta, umbră sus-stânga: literă săpată */
+    c.globalAlpha = 0.9;
+    c.fillStyle = 'rgba(255,255,255,1)';
+    c.fillText(OPT.text, x + o, cy + o);
+    c.fillStyle = 'rgba(95,112,138,1)';
+    c.fillText(OPT.text, x - o * 0.8, cy - o * 0.8);
+    var g = c.createLinearGradient(0, cy - fs / 2, 0, cy + fs / 2);
+    g.addColorStop(0, 'rgba(176,190,210,1)');
+    g.addColorStop(0.55, 'rgba(206,214,226,1)');
+    g.addColorStop(1, 'rgba(226,206,150,1)');
+    c.fillStyle = g;
+    c.fillText(OPT.text, x, cy);
+    /* sclipire aurie care trece lent peste litere */
+    var sx = ((tSec * 0.12) % 1.6 - 0.3) * W;
+    var sg = c.createLinearGradient(sx - fs * 2, 0, sx + fs * 2, 0);
+    sg.addColorStop(0, 'rgba(242,196,90,0)');
+    sg.addColorStop(0.5, 'rgba(242,196,90,0.55)');
+    sg.addColorStop(1, 'rgba(242,196,90,0)');
+    c.globalCompositeOperation = 'source-atop';
+    c.fillStyle = sg;
+    c.fillRect(0, 0, W, band);
+    /* doar în interiorul zăpezii */
+    c.globalCompositeOperation = 'destination-in';
+    c.globalAlpha = 1;
+    c.drawImage(pileCv, 0, 0);
+    c.globalCompositeOperation = 'source-over';
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.85;
+    ctx.drawImage(textCv, 0, H - band);
+    ctx.restore();
+  }
+
   function drawFlake(f) {
     var spr = f.sprite;
     var scale = f.size / (f.kind === 'bokeh' ? 14 : f.kind === 'soft' ? 6.4 : 3.2);
@@ -596,6 +664,7 @@
 
     if (pileDirty) redrawPile();
     if (pileCv.height) ctx.drawImage(pileCv, 0, H - pileCv.height);
+    drawSnowText();
 
     for (i = 0; i < sparkles.length; i++) {
       var s = sparkles[i];

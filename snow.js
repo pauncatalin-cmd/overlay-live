@@ -23,9 +23,9 @@
   };
 
   var canvas = document.getElementById('c');
-  var ctx = canvas.getContext('2d', { alpha: true, desynchronized: true });
+  var ctx = canvas.getContext('2d', { alpha: true });
   var pileCv = document.createElement('canvas');
-  var pileCtx = pileCv.getContext('2d', { alpha: true });
+  var pileCtx = pileCv.getContext('2d', { alpha: true, willReadFrequently: true });
   var dpr = 1;
 
   var W = 0, H = 0;
@@ -37,6 +37,12 @@
   var maxH = 70;
   var pileDirty = true;
   var pilePeak = 0;
+  var pileImg = null;
+  var pileDrawn = null;
+  var lastPileDraw = 0;
+  var PILE_MS = 200;
+  var PILE_VISIBLE = 0.5;
+  var FRAME_MS = 1000 / 30;
 
   var flakes = [];
   var puffs = [];
@@ -222,8 +228,25 @@
     maxH = maxFromOpt();
     pileCv.width = W;
     pileCv.height = Math.min(H, Math.ceil(maxH + 24));
+    pileImg = pileCv.height ? pileCtx.createImageData(W, pileCv.height) : null;
+    pileDrawn = new Float32Array(cols);
     pileDirty = true;
+    lastPileDraw = 0;
     MAX_FLAKES = Math.round(clamp(250 * OPT.density, 40, 250));
+  }
+
+  function pileChangedVisibly() {
+    if (!height || !pileDrawn || pileDrawn.length !== cols) return true;
+    var i, d;
+    for (i = 0; i < cols; i++) {
+      d = height[i] - pileDrawn[i];
+      if (d < 0) d = -d;
+      if (d >= PILE_VISIBLE) return true;
+    }
+    return false;
+  }
+  function markPileDirty() {
+    if (pileChangedVisibly()) pileDirty = true;
   }
 
   function surfaceAt(x) {
@@ -261,7 +284,7 @@
       height[n] = Math.min(maxH, cur * 0.58 + (prev + height[Math.min(cols - 1, n + 1)]) * 0.21);
       prev = cur;
     }
-    pileDirty = true;
+    markPileDirty();
   }
 
   function spawnFlake(kindHint) {
@@ -367,7 +390,7 @@
       });
     }
     spawnPuff(W * 0.5, H - peakHeight(), 16, 1.3);
-    pileDirty = true;
+    markPileDirty();
   }
 
   function stepReset(dt) {
@@ -385,7 +408,7 @@
       var x = rand(0, W);
       spawnPuff(x, H - surfaceAt(x) - 2, 1, 0.8);
     }
-    pileDirty = true;
+    markPileDirty();
     if (resetting <= 0) {
       resetting = 0;
       for (i = 0; i < cols; i++) height[i] = 0;
@@ -474,7 +497,7 @@
         height[i] = Math.max(0, height[i] - melt * meltBias[i] * (peak ? 1.35 : 1));
         changed = true;
       }
-      if (changed) pileDirty = true;
+      if (changed) markPileDirty();
       /* tasare ușoară: vârfurile se rotunjesc, fără să turtim tot stratul */
       if (((tSec * 8) | 0) !== (((tSec - dt) * 8) | 0)) {
         var prevH = height[0];
@@ -484,7 +507,7 @@
           if (curH > avg + 1.2) height[i] = curH * 0.82 + avg * 0.18;
           prevH = curH;
         }
-        pileDirty = true;
+        markPileDirty();
       }
       pilePeak = peakHeight();
       if (pilePeak >= maxH - 0.4) startReset();
@@ -503,7 +526,11 @@
   function redrawPile() {
     var band = pileCv.height;
     pileCtx.clearRect(0, 0, W, band);
-    if (peakHeight() < 0.35 && resetting <= 0) { pileDirty = false; return; }
+    if (peakHeight() < 0.35 && resetting <= 0) {
+      if (pileDrawn && height) pileDrawn.set(height);
+      pileDirty = false;
+      return;
+    }
 
     /* corp opac, off-white, ca un strat așezat */
     pileCtx.beginPath();
@@ -519,8 +546,12 @@
     pileCtx.fillStyle = body;
     pileCtx.fill();
 
-    var img = pileCtx.getImageData(0, 0, W, band);
-    var data = img.data;
+    if (!pileImg || pileImg.width !== W || pileImg.height !== band) {
+      pileImg = pileCtx.createImageData(W, band);
+    }
+    var src = pileCtx.getImageData(0, 0, W, band);
+    pileImg.data.set(src.data);
+    var data = pileImg.data;
     var y;
     for (x = 0; x < W; x++) {
       var h = surfaceAt(x);
@@ -559,7 +590,8 @@
         data[idx + 3] = clamp(alpha * 255, 0, 255);
       }
     }
-    pileCtx.putImageData(img, 0, 0);
+    pileCtx.putImageData(pileImg, 0, 0);
+    if (pileDrawn && height) pileDrawn.set(height);
     pileDirty = false;
   }
 
@@ -662,7 +694,11 @@
       if (f.kind === 'soft') drawFlake(f);
     }
 
-    if (pileDirty) redrawPile();
+    var now = performance.now();
+    if (pileDirty && (!lastPileDraw || now - lastPileDraw >= PILE_MS)) {
+      redrawPile();
+      lastPileDraw = now;
+    }
     if (pileCv.height) ctx.drawImage(pileCv, 0, H - pileCv.height);
     drawSnowText();
 
@@ -704,13 +740,13 @@
   }
 
   function frame(ts) {
-    if (!lastTs) lastTs = ts;
-    var dt = (ts - lastTs) / 1000;
+    requestAnimationFrame(frame);
+    if (lastTs && ts - lastTs < FRAME_MS) return;
+    var dt = lastTs ? (ts - lastTs) / 1000 : FRAME_MS / 1000;
     lastTs = ts;
     if (dt > 0.05) dt = 0.05;
     stepSim(dt);
     draw();
-    requestAnimationFrame(frame);
   }
 
   /* ---------- TikStage, același feed ca alertele ---------- */

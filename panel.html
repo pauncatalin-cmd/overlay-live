@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Panou de control — KIP ZONE</title>
-<link rel="stylesheet" href="panel.css?v=4">
+<link rel="stylesheet" href="panel.css?v=5">
 </head>
 <body>
 <div class="wrap">
@@ -99,26 +99,8 @@
       <button type="button" data-test="top">Top rotativ</button>
       <button type="button" data-test="snow">Test ninsoare like-uri</button>
     </div>
-    <p class="hint">„Bun venit, X!” pe bară, și slide-ul de mulțumire cu avatar. Testele merg și în previzualizare, fără OBS.</p>
+    <p class="hint">„Bun venit, X!” pe bară, și slide-ul de mulțumire cu avatar.</p>
     <p class="msg" id="test-msg" role="status"></p>
-  </section>
-
-  <section class="card" aria-labelledby="pv-title">
-    <h2 id="pv-title">Previzualizare</h2>
-    <label class="check"><input type="checkbox" id="preview-sound"> Sunet în previzualizare</label>
-    <p class="hint">Oprit implicit. Într-un browser obișnuit, un click pe previzualizarea alertelor pornește sunetul.</p>
-    <h3>Alerte</h3>
-    <div class="pv" id="pv-alerts">
-      <iframe id="frame-alerts" title="Previzualizare alerte" src="alerts.html?bg=1&amp;sound=0"></iframe>
-    </div>
-    <h3>Bară live</h3>
-    <div class="pv" id="pv-overlay">
-      <iframe id="frame-overlay" title="Previzualizare bară" src="index.html"></iframe>
-    </div>
-    <h3>Ninsoare</h3>
-    <div class="pv" id="pv-snow">
-      <iframe id="frame-snow" title="Previzualizare ninsoare" src="snow.html?bg=0"></iframe>
-    </div>
   </section>
 
   <section class="card" aria-labelledby="alerts-set-title">
@@ -162,6 +144,6 @@
     <p class="msg" id="overlay-msg" role="status"></p>
   </section>
 </div>
-<script src="panel.js?v=6"></script>
+<script src="panel.js?v=7"></script>
 </body>
 </html>

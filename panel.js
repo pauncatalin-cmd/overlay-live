@@ -132,10 +132,6 @@
   var overlayMsg = $('overlay-msg');
   var volEl = $('opt-vol');
   var volOut = $('vol-out');
-  var previewSound = $('preview-sound');
-  var frameAlerts = $('frame-alerts');
-  var frameOverlay = $('frame-overlay');
-  var frameSnow = $('frame-snow');
 
   var ws = null;
   var authed = false;
@@ -148,12 +144,6 @@
   var authPassword = '';
   var alertsRaw = '';
   var overlayRaw = '';
-  var alertsReady = false;
-  var overlayReady = false;
-  var snowReady = false;
-  var previewQueue = [];
-  var snowQueue = [];
-  var overlayMetrics = null;
 
   function setMsg(el, text, kind) {
     el.textContent = text || '';
@@ -476,46 +466,9 @@
     return data;
   }
 
-  function postOrigin() {
-    return location.origin && location.origin !== 'null' ? location.origin : '*';
-  }
-  function flushPreview() {
-    if (!previewQueue.length) return;
-    if (!alertsReady || !overlayReady) return;
-    var origin = postOrigin();
-    while (previewQueue.length) {
-      var data = previewQueue.shift();
-      try { frameAlerts.contentWindow.postMessage({ type: 'kipzone-test', detail: data }, origin); } catch (e) {}
-      try { frameOverlay.contentWindow.postMessage({ type: 'kipzone-test', detail: data }, origin); } catch (e) {}
-      if (frameSnow) {
-        if (snowReady) {
-          try { frameSnow.contentWindow.postMessage({ type: 'kipzone-test', detail: data }, origin); } catch (e) {}
-        } else snowQueue.push(data);
-      }
-    }
-  }
-  function flushSnow() {
-    if (!snowReady || !frameSnow) return;
-    var origin = postOrigin();
-    while (snowQueue.length) {
-      var data = snowQueue.shift();
-      try { frameSnow.contentWindow.postMessage({ type: 'kipzone-test', detail: data }, origin); } catch (e) {}
-    }
-  }
-  function sendPreviewSound() {
-    if (!alertsReady) return;
-    var on = previewSound.checked;
-    var vol = Number(volEl.value);
-    if (!isFinite(vol)) vol = 0.7;
-    var msg = { type: 'kipzone-sound', sound: on };
-    if (on) msg.vol = vol;
-    try { frameAlerts.contentWindow.postMessage(msg, postOrigin()); } catch (e) {}
-  }
   function emit(data, label) {
-    previewQueue.push(data);
-    flushPreview();
     if (!authed) {
-      setMsg(testMsg, label + ' — trimis în previzualizare. OBS e deconectat.', '');
+      setMsg(testMsg, label + ' — OBS e deconectat.', '');
       return;
     }
     obsRequest('CallVendorRequest', {
@@ -523,9 +476,9 @@
       requestType: 'emit_event',
       requestData: { event_name: 'kipzone-test', event_data: data }
     }).then(function () {
-      setMsg(testMsg, label + ' — trimis în OBS și în previzualizare.', 'ok');
+      setMsg(testMsg, label + ' — trimis în OBS.', 'ok');
     }).catch(function (err) {
-      setMsg(testMsg, label + ' — previzualizarea l-a primit. OBS: ' + errText(err), 'bad');
+      setMsg(testMsg, label + ' — OBS: ' + errText(err), 'bad');
     });
   }
 
@@ -552,48 +505,6 @@
     } else if (kind === 'snow') {
       emit(payload({ type: 'like', for: 'snow', userId: 'panel-snow', likeCount: 36 }), 'Ninsoare like-uri');
     }
-  }
-
-  function layoutAlerts() {
-    var box = $('pv-alerts');
-    var s = box.clientWidth / 800;
-    if (!isFinite(s) || s <= 0) return;
-    frameAlerts.style.transform = 'scale(' + s + ')';
-  }
-  function layoutSnow() {
-    var box = $('pv-snow');
-    if (!box || !frameSnow) return;
-    var s = box.clientWidth / 1080;
-    if (!isFinite(s) || s <= 0) return;
-    frameSnow.style.transform = 'scale(' + s + ')';
-  }
-  function layoutOverlay() {
-    var box = $('pv-overlay');
-    if (!overlayMetrics) return;
-    var s = box.clientWidth / overlayMetrics.w;
-    if (!isFinite(s) || s <= 0) return;
-    frameOverlay.style.transform = 'scale(' + s + ')';
-    frameOverlay.style.left = (-overlayMetrics.x * s) + 'px';
-    frameOverlay.style.top = (-overlayMetrics.y * s) + 'px';
-    box.style.height = Math.max(36, Math.ceil(overlayMetrics.h * s)) + 'px';
-    box.classList.add('ready');
-  }
-  function measureOverlay(attempt) {
-    var doc = frameOverlay.contentDocument;
-    var band = doc && doc.querySelector('.band');
-    var promo = doc && doc.querySelector('.promo');
-    if (band) {
-      var b = band.getBoundingClientRect();
-      var p = promo ? promo.getBoundingClientRect() : b;
-      var w = p.width >= 80 ? p.width : b.width;
-      var x = p.width >= 80 ? p.left : b.left;
-      if (w >= 20 && b.height >= 8) {
-        overlayMetrics = { x: x, y: b.top, w: w, h: b.height };
-        layoutOverlay();
-        return;
-      }
-    }
-    if ((attempt || 0) < 12) requestAnimationFrame(function () { measureOverlay((attempt || 0) + 1); });
   }
 
   /* ---------- Gata de live: URL fără demo / tsdemo / live=1 ---------- */
@@ -1345,9 +1256,7 @@
 
   volEl.addEventListener('input', function () {
     updateVolLabel();
-    if (previewSound.checked) sendPreviewSound();
   });
-  previewSound.addEventListener('change', sendPreviewSound);
 
   $('apply-alerts').addEventListener('click', function () {
     if (!alertsRaw) { setMsg(alertsMsg, 'URL-ul sursei nu e încărcat.', 'bad'); return; }
@@ -1404,46 +1313,6 @@
     });
   });
 
-  function whenFrameReady(frame, fn) {
-    function run() { try { fn(); } catch (e) {} }
-    try {
-      if (frame.contentDocument && frame.contentDocument.readyState === 'complete') run();
-    } catch (e) {}
-    frame.addEventListener('load', run);
-  }
-  whenFrameReady(frameAlerts, function () {
-    alertsReady = true;
-    layoutAlerts();
-    sendPreviewSound();
-    flushPreview();
-  });
-  whenFrameReady(frameOverlay, function () {
-    overlayReady = true;
-    measureOverlay();
-    flushPreview();
-  });
-  if (frameSnow) {
-    whenFrameReady(frameSnow, function () {
-      snowReady = true;
-      layoutSnow();
-      flushPreview();
-      flushSnow();
-    });
-  }
-  window.addEventListener('resize', function () { layoutAlerts(); layoutOverlay(); layoutSnow(); });
-  if (window.ResizeObserver) {
-    var lastW = 0;
-    var ro = new ResizeObserver(function () {
-      var w = $('pv-alerts').clientWidth;
-      if (w === lastW) return;
-      lastW = w;
-      layoutAlerts();
-      layoutOverlay();
-      layoutSnow();
-    });
-    ro.observe($('pv-alerts'));
-  }
-
   restoreSession();
   var savedCid = lsGet(LS.cid);
   if (savedCid) $('ts-cid').value = String(savedCid).replace(/[^0-9]/g, '') || DEFAULT_CID;
@@ -1453,8 +1322,6 @@
   restoreHistory();
   updateVolLabel();
   syncButtons();
-  layoutAlerts();
-  layoutSnow();
   startTikStage();
 
   window.KipPanel = {

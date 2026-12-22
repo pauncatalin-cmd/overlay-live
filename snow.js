@@ -749,8 +749,7 @@
     draw();
   }
 
-  /* ---------- TikStage, același feed ca alertele ---------- */
-  var isLive = OPT.live || OPT.test;
+  /* ---------- TikStage events-feed, același plic ca overlay-ul / alertele ---------- */
   function wsUrl(widget) {
     return 'wss://www.tikstage.com/ws/widget?cid=' + encodeURIComponent(CID) + '&widget=' + widget;
   }
@@ -772,11 +771,17 @@
     for (var i = 0; i < keys.length; i++) if (d[keys[i]] != null && d[keys[i]] !== '') return d[keys[i]];
     return '';
   }
-  function handleLike(d, src) {
+  /* Overlay: event === "event", data sau mesajul, event_data dacă lipsește type.
+     Alerte / panou: type === "like", cantitatea din likeCount apoi count. */
+  function feedPayload(msg) {
+    if (!msg || typeof msg !== 'object') return null;
+    var d = msg.data && typeof msg.data === 'object' ? msg.data : msg;
+    if (d && typeof d === 'object' && !d.type && d.event_data && typeof d.event_data === 'object') d = d.event_data;
+    return d;
+  }
+  function handleLike(d) {
     if (!d || typeof d !== 'object') return;
     if (String(d.type || '') !== 'like') return;
-    /* Ca alertele: like-urile din feed doar în live; testele din panou trec oricând. */
-    if (src !== 'test' && !OPT.test && !isLive) return;
     var n = Math.max(0, Math.round(Number(pick(d, ['likeCount', 'count'])) || 0));
     if (n <= 0) n = 1;
     onLikes(n);
@@ -789,25 +794,21 @@
   }
 
   if (!OPT.test) {
-    connect('live-banner', function (m) {
-      if (m.event !== 'banner:state' || !m.data) return;
-      isLive = m.data.liveSec !== null && m.data.liveSec !== undefined;
-    });
     connect('events-feed', function (m) {
       if (m.event !== 'event') return;
-      handleLike(m.data && typeof m.data === 'object' ? m.data : m, 'feed');
+      handleLike(feedPayload(m));
     });
   }
 
   window.addEventListener('kipzone-test', function (e) {
     var d = normalizeTest(e.detail);
-    if (d) handleLike(d, 'test');
+    if (d) handleLike(d);
   });
   window.addEventListener('message', function (e) {
     if (e.origin !== location.origin) return;
     var msg = e.data;
     if (!msg || typeof msg !== 'object' || msg.type !== 'kipzone-test') return;
-    handleLike(normalizeTest(msg.detail), 'test');
+    handleLike(normalizeTest(msg.detail));
   });
 
   /* ?test=1: rafale neregulate de like-uri, pentru previzualizare */

@@ -166,30 +166,6 @@ button.ready-btn { width: 100%; min-height: 48px; font-size: 16px; }
 .hist-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .hist-actions button { min-height: 32px; padding: 4px 8px; font-size: 12px; }
 
-.pv {
-  position: relative;
-  width: 100%;
-  overflow: hidden;
-  border-radius: 10px;
-  background: #0c0f11;
-  border: 1px solid rgba(255, 211, 79, 0.16);
-  contain: paint;
-}
-#pv-alerts { aspect-ratio: 800 / 300; }
-#pv-overlay { height: 52px; }
-#pv-snow { aspect-ratio: 1080 / 1150; background: #12161a; }
-.pv iframe {
-  position: absolute;
-  left: 0; top: 0;
-  border: 0;
-  transform-origin: 0 0;
-  background: transparent;
-}
-#frame-alerts { width: 800px; height: 300px; }
-#frame-overlay { width: 1080px; height: 1920px; visibility: hidden; }
-#frame-snow { width: 1080px; height: 1150px; }
-#pv-overlay.ready #frame-overlay { visibility: visible; }
-
 @media (max-width: 520px) {
   .top { align-items: flex-start; flex-direction: column; }
   .statuses { justify-content: flex-start; }
